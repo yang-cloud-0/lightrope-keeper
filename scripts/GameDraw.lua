@@ -629,12 +629,44 @@ local function drawResult(S)
             break
         end
     end
-    G.textBox(tip, W / 2 - pw / 2, py + 350, pw, 22, nvgRGBA(200, 255, 170, 230), "ct")
+    if S.newGoals and #S.newGoals > 0 then
+        local names = {}
+        for i, g in ipairs(S.newGoals) do
+            if i <= 3 then names[#names + 1] = "「" .. g.name .. "」" end
+        end
+        tip = "手记达成 " .. table.concat(names, "") .. (#S.newGoals > 3 and " 等" or "") .. " +" .. S.goalReward .. " 萤晶"
+        G.textBox(tip, W / 2 - pw / 2, py + 350, pw, 23, G.rgba(255, 226, 140, 215 + 40 * sin(G.t * 5)), "ct")
+    else
+        G.textBox(tip, W / 2 - pw / 2, py + 350, pw, 22, nvgRGBA(200, 255, 170, 230), "ct")
+    end
     local bw = (pw - 20) / 2
     local by = py + 420
     local action = nil
     if G.button("再守一夜", px, by, bw, 84, { color = { 255, 200, 110 } }) then action = "retry" end
     if G.button("返回", px + bw + 20, by, bw, 84, { ghost = true, color = { 170, 190, 240 } }) then action = "menu" end
+    return action
+end
+
+local function drawRevive(S)
+    local W, H = G.W, G.H
+    G.dim(190)
+    local cy = H * 0.5
+    G.text("灯火将熄", W / 2, cy - 250, 68, nvgRGBA(255, 190, 150, 255))
+    G.text("用萤晶续上灯芯，把暗影震开，再守一会儿", W / 2, cy - 188, 24, nvgRGBA(205, 215, 240, 240))
+    -- 倒计时环
+    local k = max(0, S.reviveT / 7)
+    G.ring(W / 2, cy - 70, 62, nvgRGBA(255, 255, 255, 40), 8)
+    nvgBeginPath(G.vg)
+    nvgArc(G.vg, W / 2, cy - 70, 62, -pi / 2, -pi / 2 + pi * 2 * k, NVG_CW)
+    nvgStrokeColor(G.vg, nvgRGBA(255, 214, 130, 255))
+    nvgStrokeWidth(G.vg, 8)
+    nvgStroke(G.vg)
+    G.text(tostring(math.ceil(S.reviveT)), W / 2, cy - 72, 56, nvgRGBA(255, 244, 214, 255))
+    local bw = min(W - 160, 440)
+    local x = W / 2 - bw / 2
+    local action = nil
+    if G.button("续  灯", x, cy + 40, bw, 100, { sub = "花费 " .. Game.REVIVE_COST .. " 萤晶 · 现有 " .. Save.data.crystals, size = 36 }) then action = "revive" end
+    if G.button("就到这里", x, cy + 164, bw, 76, { ghost = true, size = 26, color = { 170, 190, 240 } }) then action = "giveup" end
     return action
 end
 
@@ -701,6 +733,8 @@ function D.Draw()
         drawLevelUp(S)
     elseif S.state == "paused" then
         action = drawPaused(S)
+    elseif S.state == "revive" then
+        action = drawRevive(S)
     elseif S.state == "over" then
         action = drawResult(S)
     end

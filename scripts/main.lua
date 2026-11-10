@@ -9,6 +9,7 @@ local Save = require "Save"
 local Sfx = require "Sfx"
 local Game = require "Game"
 local GameDraw = require "GameDraw"
+local Goals = require "Goals"
 
 local DESIGN_W, DESIGN_H = 720, 1280
 
@@ -215,6 +216,7 @@ local function ReadPointer()
     if p.pressed then
         p.px, p.py = p.x, p.y
         p.pressTime = G.t
+        Sfx.PlayMusic()
     end
     p.down = down
     wasDown_ = down
@@ -316,7 +318,7 @@ local function DrawMenu()
     local d = Save.data
     local bw = min(W - 120, 520)
     local bx = cx - bw / 2
-    local by = H * 0.5 - 50
+    local by = H * 0.5 - 70
     local unlocked = (d.bestWave.campaign or 0) >= 3 or d.wins > 0
     local campSub
     if d.wins > 0 then campSub = "已守到天亮 " .. d.wins .. " 次 · 最高 " .. d.best.campaign
@@ -345,6 +347,16 @@ local function DrawMenu()
     if G.button("暗影图鉴", bx + hw + 20, by + 380, hw, 84, { ghost = true, color = { 200, 212, 245 } }) then
         Sfx.Play("click")
         SetScreen("help")
+    end
+    local gDone, gTotal = Goals.DoneCount()
+    if G.button("守夜手记", bx, by + 478, hw, 84, { ghost = true, sub = gDone .. " / " .. gTotal, size = 28, color = { 255, 214, 130 } }) then
+        Sfx.Play("click")
+        SetScreen("goals")
+    end
+    if G.button("排行榜", bx + hw + 20, by + 478, hw, 84, { ghost = true, color = { 255, 170, 190 } }) then
+        Sfx.Play("click")
+        LoadRank(rank_.tab)
+        SetScreen("rank")
     end
     G.text("v" .. Data.VERSION .. " 测试版", cx, H - 34 - G.safeBottom, 18, nvgRGBA(150, 165, 200, 160))
 end
@@ -386,9 +398,14 @@ local function DrawLanterns()
                     d.crystals = d.crystals - l.cost
                     d.owned[l.id] = true
                     d.lantern = l.id
+                    local fresh, reward = Goals.Check()
                     Save.Flush()
                     Sfx.Play("buy")
-                    Toast("解锁了「" .. l.name .. "」")
+                    if #fresh > 0 then
+                        Toast("解锁「" .. l.name .. "」 · 手记达成 +" .. reward)
+                    else
+                        Toast("解锁了「" .. l.name .. "」")
+                    end
                 else
                     Sfx.Play("empty")
                     Toast("萤晶不够，多守几夜吧")
@@ -436,6 +453,112 @@ local function DrawHelp()
     end
 end
 
+local function DrawGoals()
+    local W, H = G.W, G.H
+    local cx = W / 2
+    GameDraw.Background(cx, H * 0.5)
+    G.dim(140)
+    DrawCrystals()
+    local done, total = Goals.DoneCount()
+    G.text("守夜手记", cx, 150, 52, nvgRGBA(255, 236, 190, 255))
+    G.text("已达成 " .. done .. " / " .. total .. " · 达成即得萤晶", cx, 196, 22, nvgRGBA(190, 205, 240, 230))
+    local cw = min(W - 50, 660)
+    local x = cx - cw / 2
+    local y0 = 232
+    local rowH = 56
+    local d = Save.data
+    for i, g in ipairs(Goals.LIST) do
+        local y = y0 + (i - 1) * rowH
+        local ok = d.goals[g.id]
+        local cur, target = g.prog(d)
+        cur = min(cur or 0, target)
+        G.rrect(x, y, cw, rowH - 8, 14, nvgRGBA(18, 24, 48, 220), ok and nvgRGBA(255, 214, 130, 150) or nvgRGBA(120, 135, 180, 60), 1.5)
+        if ok then
+            G.circle(x + 30, y + 24, 13, nvgRGBA(255, 214, 130, 255))
+            G.text("✓", x + 30, y + 24, 20, nvgRGBA(40, 26, 10, 255), "c", false)
+        else
+            G.ring(x + 30, y + 24, 12, nvgRGBA(150, 165, 200, 160), 2)
+        end
+        G.text(g.name, x + 58, y + 24, 24, ok and nvgRGBA(255, 236, 190, 255) or nvgRGBA(235, 240, 255, 255), "l")
+        local descStr = g.desc
+        if not ok and target > 1 then descStr = descStr .. "（" .. cur .. "/" .. target .. "）" end
+        G.text(descStr, x + 196, y + 24, 20, nvgRGBA(180, 195, 228, 255), "l", false)
+        G.text((ok and "已领 " or "+") .. g.reward, x + cw - 18, y + 24, 22, ok and nvgRGBA(150, 165, 200, 200) or nvgRGBA(200, 255, 140, 255), "r", false)
+    end
+    if G.button("返回", cx - 130, y0 + #Goals.LIST * rowH + 12, 260, 76, { ghost = true, color = { 170, 190, 240 } }) then
+        Sfx.Play("back")
+        SetScreen("menu")
+    end
+end
+
+local RANK_TABS = {
+    { key = "lr_endless_best", name = "长夜榜" },
+    { key = "lr_campaign_best", name = "守夜榜" },
+}
+local rank_ = { tab = 1, list = nil, mine = nil, err = nil, loading = false, token = 0 }
+
+local function LoadRank(tab)
+    rank_.tab = tab
+    rank_.list, rank_.mine, rank_.err = nil, nil, nil
+    rank_.loading = true
+    rank_.token = rank_.token + 1
+    local token = rank_.token
+    Save.FetchRank(RANK_TABS[tab].key, 15, function(list, mine, err)
+        if token ~= rank_.token then return end
+        rank_.loading = false
+        if err then rank_.err = err end
+        if list then rank_.list = list end
+        if mine then rank_.mine = mine end
+    end)
+end
+
+local function DrawRank()
+    local W, H = G.W, G.H
+    local cx = W / 2
+    GameDraw.Background(cx, H * 0.5)
+    G.dim(140)
+    G.text("排行榜", cx, 150, 52, nvgRGBA(255, 236, 190, 255))
+    local cw = min(W - 60, 620)
+    local x = cx - cw / 2
+    local tw = (cw - 16) / 2
+    for i, t in ipairs(RANK_TABS) do
+        local sel = rank_.tab == i
+        if G.button(t.name, x + (i - 1) * (tw + 16), 200, tw, 64, { ghost = not sel, size = 26, color = sel and { 255, 200, 110 } or { 170, 190, 240 } }) and not sel then
+            Sfx.Play("click")
+            LoadRank(i)
+        end
+    end
+    local y0 = 290
+    local rowH = 50
+    G.rrect(x, y0 - 8, cw, 15 * rowH + 16, 20, nvgRGBA(16, 22, 46, 225), nvgRGBA(255, 214, 130, 80), 1.5)
+    if rank_.list and #rank_.list > 0 then
+        local key = RANK_TABS[rank_.tab].key
+        for i, e in ipairs(rank_.list) do
+            local y = y0 + (i - 1) * rowH + rowH / 2
+            if e.isMe then G.rrect(x + 6, y - rowH / 2 + 3, cw - 12, rowH - 6, 12, nvgRGBA(255, 214, 130, 40)) end
+            local rc = i == 1 and nvgRGBA(255, 214, 110, 255) or (i <= 3 and nvgRGBA(220, 230, 255, 255) or nvgRGBA(160, 175, 210, 255))
+            G.text(tostring(i), x + 40, y, i <= 3 and 28 or 24, rc, "c", false)
+            G.text(e.name .. (e.isMe and "（我）" or ""), x + 80, y, 24, nvgRGBA(235, 240, 255, 255), "l", false)
+            G.text(tostring(e.score), x + cw - 24, y, 26, nvgRGBA(255, 244, 214, 255), "r", false)
+        end
+    else
+        local msg = "正在点灯查看……"
+        if not rank_.loading then msg = rank_.err or "还没有人上榜，去当第一个守夜人" end
+        G.textBox(msg, x + 30, y0 + 300, cw - 60, 24, nvgRGBA(190, 205, 240, 230), "ct")
+    end
+    local by = y0 + 15 * rowH + 22
+    if rank_.mine then
+        G.text("我的名次  第 " .. tostring(rank_.mine.rank) .. " 名 · " .. tostring(rank_.mine.score) .. " 分", cx, by + 14, 24, nvgRGBA(200, 255, 170, 240))
+    else
+        local best = rank_.tab == 1 and (Save.data.best.endless or 0) or (Save.data.best.campaign or 0)
+        G.text("我的最高分  " .. best, cx, by + 14, 24, nvgRGBA(200, 255, 170, 240))
+    end
+    if G.button("返回", cx - 130, by + 48, 260, 76, { ghost = true, color = { 170, 190, 240 } }) then
+        Sfx.Play("back")
+        SetScreen("menu")
+    end
+end
+
 local function HandleGameAction(action)
     if not action then return end
     Sfx.Play("click")
@@ -447,6 +570,10 @@ local function HandleGameAction(action)
         Game.Start(lastMode_, lastOpts_)
     elseif action == "menu" then
         SetScreen("menu")
+    elseif action == "revive" then
+        Game.Revive()
+    elseif action == "giveup" then
+        Game.DeclineRevive()
     elseif action == "sound" then
         Save.data.sound = not Save.data.sound
         Sfx.enabled = Save.data.sound
@@ -471,6 +598,10 @@ function HandleRender(eventType, eventData)
         DrawLanterns()
     elseif screen_ == "help" then
         DrawHelp()
+    elseif screen_ == "goals" then
+        DrawGoals()
+    elseif screen_ == "rank" then
+        DrawRank()
     elseif screen_ == "game" then
         HandleGameAction(GameDraw.Draw())
     end

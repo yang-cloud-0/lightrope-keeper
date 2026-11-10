@@ -17,6 +17,8 @@ Save.data = {
     tutorialDone = false,
     sound = true,
     music = true,
+    stats = { kills = 0, rounds = 0, dailyRuns = 0, bossKills = 0, bestCombo = 0, noHitWins = 0, revives = 0 },
+    goals = {},
 }
 
 local function merge(dst, src)
@@ -89,6 +91,57 @@ function Save.SubmitScore(key, score)
             error = function() end,
         })
     end)
+end
+
+--- 读取排行榜前 N 名并补上昵称。cb(list|nil, myRank|nil, err|nil)，可能被回调多次
+function Save.FetchRank(key, count, cb)
+    local ok = pcall(function()
+        if clientCloud == nil then
+            cb(nil, nil, "排行榜需要在 TapTap 内打开游戏后可用")
+            return
+        end
+        local myId = clientCloud.userId
+        clientCloud:GetRankList(key, 0, count, {
+            ok = function(rankList)
+                local list, ids = {}, {}
+                for i, item in ipairs(rankList or {}) do
+                    list[#list + 1] = {
+                        rank = i, userId = item.userId,
+                        score = (item.iscore and item.iscore[key]) or 0,
+                        isMe = item.userId == myId, name = "守夜人",
+                    }
+                    ids[#ids + 1] = item.userId
+                end
+                cb(list, nil, nil)
+                if #ids > 0 and GetUserNickname then
+                    pcall(GetUserNickname, {
+                        userIds = ids,
+                        onSuccess = function(nicknames)
+                            local map = {}
+                            for _, info in ipairs(nicknames or {}) do map[info.userId] = info.nickname end
+                            for _, e in ipairs(list) do
+                                local n = map[e.userId]
+                                if n and n ~= "" then e.name = n end
+                            end
+                        end,
+                        onError = function() end,
+                    })
+                end
+                pcall(function()
+                    clientCloud:GetUserRank(myId, key, {
+                        ok = function(rank, value)
+                            if rank then cb(list, { rank = rank, score = value or 0 }, nil) end
+                        end,
+                        error = function() end,
+                    })
+                end)
+            end,
+            error = function(code, reason)
+                cb(nil, nil, "排行榜暂时取不到：" .. tostring(reason or code))
+            end,
+        })
+    end)
+    if not ok then cb(nil, nil, "排行榜暂时不可用") end
 end
 
 return Save

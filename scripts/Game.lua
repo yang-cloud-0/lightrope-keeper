@@ -3,6 +3,7 @@ local G = require "Gfx"
 local Data = require "Data"
 local Sfx = require "Sfx"
 local Save = require "Save"
+local Goals = require "Goals"
 
 local Game = {}
 
@@ -254,6 +255,7 @@ function Game.Start(mode, opts)
         score = 0, kills = 0, bestCombo = 0, motesGot = 0, seals_n = 0,
         state = "run", win = false, shake = 0, hint = nil, hintT = 0, banner = nil,
         toughT = 0, seen = {}, boss = nil, overT = 0, newBest = false,
+        rounds = 0, bossKills = 0, hitsTaken = 0, revived = false, reviveT = 0, newGoals = {}, goalReward = 0,
         tutorial = not Save.data.tutorialDone, firstSeal = false, slowmo = 0,
     }
     Game.S = S
@@ -319,6 +321,7 @@ function Game.Kill(e, source)
         end
     elseif e.type == "boss" then
         S.boss = nil
+        S.bossKills = S.bossKills + 1
         shake(24)
         S.slowmo = 1.2
         Sfx.Play("boom", 1.0, 0.7)
@@ -385,10 +388,59 @@ local function hurtLantern(dmg)
     Sfx.Play("hurt", 0.9)
     burst(S.cx, S.cy, { 255, 120, 80 }, 18, 260, 5)
     addText(S.cx, S.cy - 90, "-" .. dmg, { 255, 110, 90 }, 40, 1.0)
+    S.hitsTaken = S.hitsTaken + 1
     if L.hp <= 0 then
         L.hp = 0
-        Game.Finish(false)
+        if not S.revived and Save.data.crystals >= Game.REVIVE_COST then
+            -- 第一次灯灭：可以花萤晶续灯（以后也是激励视频的位置）
+            S.state = "revive"
+            S.reviveT = 7
+            S.rope.pts = {}
+            S.rope.len = 0
+            S.head.active = false
+        else
+            Game.Finish(false)
+        end
     end
+end
+
+Game.REVIVE_COST = 30
+
+function Game.Revive()
+    if S.state ~= "revive" then return end
+    local d = Save.data
+    if d.crystals < Game.REVIVE_COST then
+        Game.Finish(false)
+        return
+    end
+    d.crystals = d.crystals - Game.REVIVE_COST
+    d.stats.revives = d.stats.revives + 1
+    Save.Flush()
+    S.revived = true
+    S.state = "run"
+    S.lantern.hp = math.min(S.lantern.maxHp, 2)
+    S.lantern.hitT = 0
+    -- 灯火重燃：震开并灼伤所有暗影
+    S.rings[#S.rings + 1] = { x = S.cx, y = S.cy, r0 = 40, r1 = 520, t = 0, life = 0.7, c = { 255, 220, 150 }, fill = true }
+    for i = 1, #S.enemies do
+        local e = S.enemies[i]
+        if not e.dead then
+            local dx, dy = e.x - S.cx, e.y - S.cy
+            local dist = max(1, sqrt(dx * dx + dy * dy))
+            local k = e.type == "boss" and 300 or 700
+            e.kx, e.ky = dx / dist * k, dy / dist * k
+            e.dashT, e.charging = 0, 0
+            if e.type ~= "boss" then Game.Damage(e, 2, "pulse") end
+        end
+    end
+    addText(S.cx, S.cy - 120, "灯火重燃！", { 255, 230, 160 }, 44, 1.6)
+    Sfx.Play("level", 0.9, 0.8)
+    shake(12)
+end
+
+function Game.DeclineRevive()
+    if S.state ~= "revive" then return end
+    Game.Finish(false)
 end
 
 -- ---------------------------------------------------------------------------
@@ -477,6 +529,7 @@ function Game.Seal(poly, scale, isEcho)
         if isRound then label = label .. " 圆满" end
         local col = isCrit and { 255, 240, 120 } or (tight > 0.6 and { 255, 200, 110 } or { 220, 230, 255 })
         addText(gx, gy - 6, label, col, 24 + tight * 12, 0.9)
+        if isRound and not isEcho then S.rounds = S.rounds + 1 end
         Sfx.Play(kills >= 3 and "sealBig" or "seal", 0.8, 0.9 + tight * 0.35)
         shake(3 + kills * 2)
         if not isEcho then S.seals_n = S.seals_n + 1 end
@@ -838,6 +891,12 @@ function Game.Update(rawDt, ptr)
         updateFx(rawDt)
         return
     end
+    if S.state == "revive" then
+        S.reviveT = S.reviveT - rawDt
+        updateFx(rawDt)
+        if S.reviveT <= 0 then Game.Finish(false) end
+        return
+    end
     if S.state ~= "run" then return end
     local dt = min(rawDt, 0.05)
     if S.slowmo > 0 then
@@ -1090,8 +1149,18 @@ function Game.Finish(win)
     local reached = win and S.wave or max(0, S.wave - 1)
     if reached > (d.bestWave[mode] or 0) then d.bestWave[mode] = reached end
     d.tutorialDone = true
+    -- 守夜手记
+    local stt = d.stats
+    stt.kills = stt.kills + S.kills
+    stt.rounds = stt.rounds + S.rounds
+    stt.bossKills = stt.bossKills + S.bossKills
+    if S.bestCombo > stt.bestCombo then stt.bestCombo = S.bestCombo end
+    if mode == "daily" then stt.dailyRuns = stt.dailyRuns + 1 end
+    if win and mode == "campaign" and S.hitsTaken == 0 then stt.noHitWins = stt.noHitWins + 1 end
+    S.newGoals, S.goalReward = Goals.Check()
     Save.Flush()
     if mode == "endless" then Save.SubmitScore("lr_endless_best", S.score) end
+    if mode == "campaign" then Save.SubmitScore("lr_campaign_best", S.score) end
     print(string.format("[Game] finish win=%s score=%d wave=%d kills=%d", tostring(win), S.score, S.wave, S.kills))
 end
 
