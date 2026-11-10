@@ -1,0 +1,94 @@
+-- Save.lua  存档：本地文件 + 云变量镜像（网页端刷新不丢）
+local Save = {}
+
+local FILE = "lightrope_save.json"
+local CLOUD_KEY = "lightrope_save_v1"
+
+Save.data = {
+    crystals = 0,          -- 可用萤晶
+    lifetime = 0,          -- 累计获得的萤晶（用于判断哪份存档更新）
+    owned = { plain = true },
+    lantern = "plain",
+    best = { campaign = 0, endless = 0, daily = 0 },
+    bestWave = { campaign = 0, endless = 0, daily = 0 },
+    dailyDate = "",
+    wins = 0,
+    runs = 0,
+    tutorialDone = false,
+    sound = true,
+    music = true,
+}
+
+local function merge(dst, src)
+    if type(src) ~= "table" then return end
+    for k, v in pairs(src) do
+        if type(v) == "table" and type(dst[k]) == "table" then
+            merge(dst[k], v)
+        elseif dst[k] == nil or type(dst[k]) == type(v) then
+            dst[k] = v
+        end
+    end
+end
+
+function Save.Load()
+    local ok, err = pcall(function()
+        if fileSystem:FileExists(FILE) then
+            local file = File(FILE, FILE_READ)
+            if file:IsOpen() then
+                local text = file:ReadString()
+                file:Close()
+                local okJ, data = pcall(cjson.decode, text)
+                if okJ then merge(Save.data, data) end
+            end
+        end
+    end)
+    if not ok then print("[Save] local load failed: " .. tostring(err)) end
+
+    -- 云端镜像：如果云端累计进度更多，则采用云端
+    pcall(function()
+        if clientCloud == nil then return end
+        clientCloud:Get(CLOUD_KEY, {
+            ok = function(values, iscores)
+                local cloud = values and values[CLOUD_KEY]
+                if type(cloud) == "table" and (cloud.lifetime or 0) > (Save.data.lifetime or 0) then
+                    merge(Save.data, cloud)
+                    print("[Save] cloud save adopted")
+                end
+            end,
+            error = function(code, reason)
+                print("[Save] cloud get failed: " .. tostring(reason))
+            end,
+        })
+    end)
+end
+
+function Save.Flush()
+    local ok, err = pcall(function()
+        local file = File(FILE, FILE_WRITE)
+        if file:IsOpen() then
+            file:WriteString(cjson.encode(Save.data))
+            file:Close()
+        end
+    end)
+    if not ok then print("[Save] local save failed: " .. tostring(err)) end
+    pcall(function()
+        if clientCloud == nil then return end
+        clientCloud:Set(CLOUD_KEY, Save.data)
+    end)
+end
+
+--- 上传排行榜分数（无尽模式）
+function Save.SubmitScore(key, score)
+    pcall(function()
+        if clientCloud == nil then return end
+        clientCloud:Get(key, {
+            ok = function(values, iscores)
+                local old = (iscores and iscores[key]) or 0
+                if score > old then clientCloud:SetInt(key, math.floor(score)) end
+            end,
+            error = function() end,
+        })
+    end)
+end
+
+return Save
