@@ -12,16 +12,54 @@
     "category": "casual",
     "screen_orientation": "portrait",
     "collection_type": "sce",
-    "trial_note": "v0.1.0 测试版：欢迎反馈手感、难度与想要的新玩法。",
+    "trial_note": "大家好，我是一名单人开发新手，这是《光绳守夜人》的早期测试版。希望用单指画圈，带来兼顾操作与策略的守夜体验。小圈集中封印，大圈争取连封，不同祝福和灯笼可以尝试不同打法。\n\n本次测试重点收集触摸手感、引导清晰度、难度与设备适配反馈。游戏内容、数值和视听表现仍会继续打磨，欢迎告诉我遇到的问题和希望加入的玩法。当前版本暂不接入广告。",
     "app_platforms": "1,2",
-    "developer_id": 530357
+    "developer_id": 530357,
+    "gameplay_demo_video_source": "https://tapcode-sce.spark.xd.com/videos/m_k2fj/1794338782012-rec_18b59760-00ad-4765-b3a0-142358089da6.mp4",
+    "gameplay_demo_video_id": 0
   },
   "assets": {
-    "icon": "",
-    "screenshots": [],
-    "promotional_image": ""
+    "icon": "./game_material/ICON_2026-11-10T19-28-59_01.png",
+    "screenshots": [
+      "./game_material/SCREENSHOT_2026-11-10T19-28-59_01.png",
+      "./game_material/SCREENSHOT_2026-11-10T19-28-59_02.png",
+      "./game_material/SCREENSHOT_2026-11-10T19-28-59_03.png"
+    ],
+    "promotional_image": "./game_material/PROMO_2026-11-10T19-28-59_01.jpg",
+    "source_screenshots": [
+      "_uploads/b9a98190073b62d91de36634b51bfa6848b1b4fac5a8878ee1793faf16b7acd9.png",
+      "_uploads/0290e358bb0ea189591ae2055d548ef51d7bb31b4aa6fe0d444bab6f968e1c9c.png"
+    ],
+    "icon_url": "https://img-tc.tapimg.com/market/images/FjBWsH3vR5aE7NYIKpRJ4rNw4jAo.png",
+    "screenshot_urls": [
+      "https://img-tc.tapimg.com/market/images/FuNflKnCt_oZJAOZusEIybc-_vR0.png",
+      "https://img-tc.tapimg.com/market/images/FqkOLWSU6XrHcre7UC1PP9v26bDz.png",
+      "https://img-tc.tapimg.com/market/images/Fm7sg7ksgfho1IoOG-nVIQQvSNJO.png"
+    ],
+    "promotional_image_url": "https://img-tc.tapimg.com/market/images/FiHuH-AUqjncK7MHPWMNo4Ji77iu.jpg",
+    "cover_horizontal": "./game_material/COVER_HORIZONTAL_2026-11-10T19-29-32_01.png",
+    "cover_horizontal_url": "https://img-tc.tapimg.com/market/images/FrP9E7BDP5ehngxp_S8LGfVldZL0.png",
+    "cover_vertical": "./game_material/COVER_VERTICAL_2026-11-10T19-29-49_01.png",
+    "cover_vertical_url": "https://img-tc.tapimg.com/market/images/FnyoMmOh-UrgSD9-EBWpE0KPpjd_.png"
   },
   "metadata": {
-    "updated_at": "2026-11-10T18:48:34.537Z"
+    "updated_at": "2026-11-10T19:29:50.099Z"
+  },
+  "dc_publish_sync": {
+    "synced": false,
+    "dcVersion": null,
+    "dcStatus": "NONE",
+    "baseFields": {},
+    "pending": {
+      "icon_url": "https://img-tc.tapimg.com/market/images/FjBWsH3vR5aE7NYIKpRJ4rNw4jAo.png",
+      "screenshot_urls": [
+        "https://img-tc.tapimg.com/market/images/FuNflKnCt_oZJAOZusEIybc-_vR0.png",
+        "https://img-tc.tapimg.com/market/images/FqkOLWSU6XrHcre7UC1PP9v26bDz.png",
+        "https://img-tc.tapimg.com/market/images/Fm7sg7ksgfho1IoOG-nVIQQvSNJO.png"
+      ],
+      "banner_url": "https://img-tc.tapimg.com/market/images/FiHuH-AUqjncK7MHPWMNo4Ji77iu.jpg",
+      "cover_horizontal_url": "https://img-tc.tapimg.com/market/images/FrP9E7BDP5ehngxp_S8LGfVldZL0.png",
+      "cover_vertical_url": "https://img-tc.tapimg.com/market/images/FnyoMmOh-UrgSD9-EBWpE0KPpjd_.png"
+    }
   }
 }
