@@ -13,11 +13,15 @@
     "screen_orientation": "portrait",
     "collection_type": "sce",
     "trial_note": "v0.1.0 测试版：欢迎反馈手感、难度与想要的新玩法。",
-    "app_platforms": "1,2"
+    "app_platforms": "1,2",
+    "developer_id": 530357
   },
   "assets": {
     "icon": "",
     "screenshots": [],
     "promotional_image": ""
+  },
+  "metadata": {
+    "updated_at": "2026-11-10T18:48:34.537Z"
   }
 }
