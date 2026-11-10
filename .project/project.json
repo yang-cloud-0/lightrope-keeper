@@ -5,7 +5,7 @@
     "id": "1922843272"
   },
   "entry": "main.lua",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "taptap_publish": {
     "title": "光绳守夜人",
     "description": "画一个圈，守一盏灯。按住拖动画出光绳，把夜里涌来的暗影圈住封印；圈越小越圆伤害越高。12 波守夜、无尽长夜、每日一夜三种模式，18 种祝福随机构筑。",
@@ -48,19 +48,19 @@
     "square_promotional_image_url": "https://img-tc.tapimg.com/market/images/Fg2nUOFVfTwEFkNtWvEINmuitWuV.jpg"
   },
   "metadata": {
-    "updated_at": "2026-11-10T19:42:03.118Z",
+    "updated_at": "2026-11-10T19:42:48.449Z",
     "promo_dependent_hash": "a02bd3c20cbe30d6e26b75d45aa6affd"
   },
   "dc_publish_sync": {
-    "synced": false,
+    "synced": true,
     "dcVersion": "V-20261111",
-    "dcStatus": "INIT",
+    "dcStatus": "WAITING",
     "baseFields": {
       "title": "光绳守夜人",
       "description": "画一个圈，守一盏灯。按住拖动画出光绳，把夜里涌来的暗影圈住封印；圈越小越圆伤害越高。12 波守夜、无尽长夜、每日一夜三种模式，18 种祝福随机构筑。",
       "category": "casual",
       "trial_note": "大家好，我是一名单人开发新手，这是《光绳守夜人》的早期测试版。希望用单指画圈，带来兼顾操作与策略的守夜体验。小圈集中封印，大圈争取连封，不同祝福和灯笼可以尝试不同打法。\n\n本次测试重点收集触摸手感、引导清晰度、难度与设备适配反馈。游戏内容、数值和视听表现仍会继续打磨，欢迎告诉我遇到的问题和希望加入的玩法。当前版本暂不接入广告。",
-      "icon_url": "https://img.tapimg.com/market/images/ef4719159691d7db73760cadfc67eac4.png",
+      "icon_url": "https://img-tc.tapimg.com/market/images/FjBWsH3vR5aE7NYIKpRJ4rNw4jAo.png",
       "banner_url": "https://img-tc.tapimg.com/market/images/FiHuH-AUqjncK7MHPWMNo4Ji77iu.jpg",
       "square_promo_url": "https://img-tc.tapimg.com/market/images/Fg2nUOFVfTwEFkNtWvEINmuitWuV.jpg",
       "cover_horizontal_url": "https://img-tc.tapimg.com/market/images/FrP9E7BDP5ehngxp_S8LGfVldZL0.png",
@@ -71,9 +71,11 @@
         "https://img-tc.tapimg.com/market/images/Fm7sg7ksgfho1IoOG-nVIQQvSNJO.png"
       ]
     },
-    "pending": {
-      "icon_url": "https://img-tc.tapimg.com/market/images/FjBWsH3vR5aE7NYIKpRJ4rNw4jAo.png"
-    },
-    "baseGameplayDemoVideoId": 0
+    "pending": {},
+    "baseGameplayDemoVideoId": 6079716
+  },
+  "test_qrcode": {
+    "url": "https://tapcode-sce.spark.xd.com/qrcode/m_k2fj_1794339768337.png",
+    "generated_at": "2026-11-10T19:42:48.449Z"
   }
 }
