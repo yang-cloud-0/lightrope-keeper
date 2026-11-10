@@ -40,26 +40,33 @@
     "cover_horizontal": "./game_material/COVER_HORIZONTAL_2026-11-10T19-29-32_01.png",
     "cover_horizontal_url": "https://img-tc.tapimg.com/market/images/FrP9E7BDP5ehngxp_S8LGfVldZL0.png",
     "cover_vertical": "./game_material/COVER_VERTICAL_2026-11-10T19-29-49_01.png",
-    "cover_vertical_url": "https://img-tc.tapimg.com/market/images/FnyoMmOh-UrgSD9-EBWpE0KPpjd_.png"
+    "cover_vertical_url": "https://img-tc.tapimg.com/market/images/FnyoMmOh-UrgSD9-EBWpE0KPpjd_.png",
+    "square_promotional_image": "./game_material/SQUARE_PROMO_2026-11-10T19-30-49_01.jpg",
+    "square_promotional_image_url": "https://img-tc.tapimg.com/market/images/Fg2nUOFVfTwEFkNtWvEINmuitWuV.jpg"
   },
   "metadata": {
-    "updated_at": "2026-11-10T19:29:50.099Z"
+    "updated_at": "2026-11-10T19:33:01.725Z"
   },
   "dc_publish_sync": {
     "synced": false,
     "dcVersion": null,
-    "dcStatus": "NONE",
+    "dcStatus": "INIT",
     "baseFields": {},
     "pending": {
+      "title": "光绳守夜人",
+      "description": "画一个圈，守一盏灯。按住拖动画出光绳，把夜里涌来的暗影圈住封印；圈越小越圆伤害越高。12 波守夜、无尽长夜、每日一夜三种模式，18 种祝福随机构筑。",
+      "category": "casual",
+      "trial_note": "大家好，我是一名单人开发新手，这是《光绳守夜人》的早期测试版。希望用单指画圈，带来兼顾操作与策略的守夜体验。小圈集中封印，大圈争取连封，不同祝福和灯笼可以尝试不同打法。\n\n本次测试重点收集触摸手感、引导清晰度、难度与设备适配反馈。游戏内容、数值和视听表现仍会继续打磨，欢迎告诉我遇到的问题和希望加入的玩法。当前版本暂不接入广告。",
       "icon_url": "https://img-tc.tapimg.com/market/images/FjBWsH3vR5aE7NYIKpRJ4rNw4jAo.png",
+      "banner_url": "https://img-tc.tapimg.com/market/images/FiHuH-AUqjncK7MHPWMNo4Ji77iu.jpg",
+      "square_promo_url": "https://img-tc.tapimg.com/market/images/Fg2nUOFVfTwEFkNtWvEINmuitWuV.jpg",
+      "cover_horizontal_url": "https://img-tc.tapimg.com/market/images/FrP9E7BDP5ehngxp_S8LGfVldZL0.png",
+      "cover_vertical_url": "https://img-tc.tapimg.com/market/images/FnyoMmOh-UrgSD9-EBWpE0KPpjd_.png",
       "screenshot_urls": [
         "https://img-tc.tapimg.com/market/images/FuNflKnCt_oZJAOZusEIybc-_vR0.png",
         "https://img-tc.tapimg.com/market/images/FqkOLWSU6XrHcre7UC1PP9v26bDz.png",
         "https://img-tc.tapimg.com/market/images/Fm7sg7ksgfho1IoOG-nVIQQvSNJO.png"
-      ],
-      "banner_url": "https://img-tc.tapimg.com/market/images/FiHuH-AUqjncK7MHPWMNo4Ji77iu.jpg",
-      "cover_horizontal_url": "https://img-tc.tapimg.com/market/images/FrP9E7BDP5ehngxp_S8LGfVldZL0.png",
-      "cover_vertical_url": "https://img-tc.tapimg.com/market/images/FnyoMmOh-UrgSD9-EBWpE0KPpjd_.png"
+      ]
     }
   }
 }
