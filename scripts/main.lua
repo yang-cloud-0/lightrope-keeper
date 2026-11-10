@@ -369,7 +369,7 @@ local function DrawLanterns()
         G.rrect(x, y, cw, ch, 22, nvgRGBA(18, 24, 48, 235), G.col(l.color, using and 255 or 110), using and 3 or 1.5)
         GameDraw.Lantern(x + 70, y + ch / 2 + 4, l.color, 0.5, 0, 0.72)
         G.text(l.name, x + 140, y + 42, 32, nvgRGBA(255, 248, 230, 255), "l")
-        G.textBox(l.desc, x + 140, y + 68, cw - 330, 22, nvgRGBA(205, 215, 240, 255), "lt")
+        G.textBox(l.desc, x + 140, y + 68, cw - 322, 21, nvgRGBA(205, 215, 240, 255), "lt")
         local bx, bw2 = x + cw - 172, 150
         if using then
             G.text("使用中", bx + bw2 / 2, y + ch / 2, 26, G.col(l.color, 255))
