@@ -7,12 +7,12 @@
   "entry": "main.lua",
   "version": "1.0.0",
   "taptap_publish": {
-    "title": "",
-    "description": "",
+    "title": "光绳守夜人",
+    "description": "画一个圈，守一盏灯。按住拖动画出光绳，把夜里涌来的暗影圈住封印；圈越小越圆伤害越高。12 波守夜、无尽长夜、每日一夜三种模式，18 种祝福随机构筑。",
     "category": "casual",
-    "screen_orientation": "landscape",
+    "screen_orientation": "portrait",
     "collection_type": "sce",
-    "trial_note": "",
+    "trial_note": "v0.1.0 测试版：欢迎反馈手感、难度与想要的新玩法。",
     "app_platforms": "1,2"
   },
   "assets": {
