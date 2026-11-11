@@ -167,6 +167,7 @@ end
 ---@param eventData InputFocusEventData
 function HandleInputFocus(eventType, eventData)
     local focus = eventData:GetBool("Focus")
+    if LR_TEST then return end
     if not focus and screen_ == "game" then Game.SetPaused(true) end
     if not focus and screen_ == "fight" then Fight.SetPaused(true) end
 end
@@ -661,6 +662,14 @@ local function DrawRank()
         Sfx.Play("back")
         SetScreen("menu")
     end
+end
+
+--- 演示 / 自动化测试用：跳转界面或换主题
+function LR_Goto(what, arg)
+    if what == "theme" then ApplyTheme(arg)
+    elseif what == "fight" then Fight.Start(); SetScreen("fight")
+    elseif what == "menu" or what == "themes" then SetScreen(what)
+    else StartGame(what) end
 end
 
 local function HandleGameAction(action)
