@@ -9,8 +9,9 @@ Save.data = {
     lifetime = 0,          -- 累计获得的萤晶（用于判断哪份存档更新）
     owned = { plain = true },
     lantern = "plain",
-    best = { campaign = 0, endless = 0, daily = 0 },
-    bestWave = { campaign = 0, endless = 0, daily = 0 },
+    best = { campaign = 0, endless = 0, daily = 0, walk = 0, fight = 0 },
+    bestWave = { campaign = 0, endless = 0, daily = 0, walk = 0, fight = 0 },
+    theme = "ink",
     dailyDate = "",
     wins = 0,
     runs = 0,

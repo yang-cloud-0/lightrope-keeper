@@ -19,6 +19,18 @@ local function ci(v)
     return v
 end
 
+-- 主题色映射：界面颜色都走这里；G.raw = true 时按原色输出（暗影、灯笼等实体）
+local RAW_RGBA = nvgRGBA
+G.raw = false
+G.theme = nil
+function G.tc(r, g, b, a)
+    local th = G.theme
+    if G.raw or not th or not th.map then return RAW_RGBA(r, g, b, a) end
+    local x, y, z = th.map(r, g, b)
+    return RAW_RGBA(ci(x), ci(y), ci(z), a)
+end
+local nvgRGBA = G.tc
+
 function G.rgba(r, g, b, a)
     return nvgRGBA(ci(r), ci(g), ci(b), ci(a or 255))
 end
@@ -100,7 +112,7 @@ function G.text(str, x, y, size, color, a, shadow)
     nvgFontFace(vg, "sans")
     nvgFontSize(vg, size)
     nvgTextAlign(vg, align(a))
-    if shadow ~= false then
+    if shadow ~= false and not (G.theme and G.theme.light and not G.raw) then
         nvgFillColor(vg, nvgRGBA(0, 0, 0, 150))
         nvgText(vg, x + 1.5, y + 2, str, nil)
     end
@@ -150,12 +162,17 @@ function G.button(label, x, y, w, h, opts)
         nvgFill(vg)
         nvgBeginPath(vg)
         nvgRoundedRect(vg, x, y + off, w, h, rad)
-        nvgFillPaint(vg, nvgLinearGradient(vg, x, y + off, x, y + h + off,
-            G.rgba(c[1] * 0.55 + 20, c[2] * 0.55 + 20, c[3] * 0.55 + 30, alpha),
-            G.rgba(c[1] * 0.28 + 10, c[2] * 0.28 + 12, c[3] * 0.28 + 26, alpha)))
+        if G.theme and G.theme.light then
+            nvgFillPaint(vg, nvgLinearGradient(vg, x, y + off, x, y + h + off,
+                RAW_RGBA(252, 248, 238, alpha), RAW_RGBA(238, 230, 212, alpha)))
+        else
+            nvgFillPaint(vg, nvgLinearGradient(vg, x, y + off, x, y + h + off,
+                G.rgba(c[1] * 0.55 + 20, c[2] * 0.55 + 20, c[3] * 0.55 + 30, alpha),
+                G.rgba(c[1] * 0.28 + 10, c[2] * 0.28 + 12, c[3] * 0.28 + 26, alpha)))
+        end
         nvgFill(vg)
         nvgStrokeColor(vg, G.col(c, 220 * alpha / 255))
-        nvgStrokeWidth(vg, 2)
+        nvgStrokeWidth(vg, (G.theme and G.theme.light) and 3 or 2)
         nvgStroke(vg)
     end
     local size = opts.size or 30

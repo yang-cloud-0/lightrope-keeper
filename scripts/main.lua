@@ -10,6 +10,9 @@ local Sfx = require "Sfx"
 local Game = require "Game"
 local GameDraw = require "GameDraw"
 local Goals = require "Goals"
+local Theme = require "Theme"
+local Fight = require "Fight"
+local nvgRGBA = G.tc
 
 local DESIGN_W, DESIGN_H = 720, 1280
 
@@ -128,7 +131,8 @@ function Start()
     Sfx.Init()
     Sfx.enabled = Save.data.sound
     Sfx.musicEnabled = Save.data.music
-    Sfx.PlayMusic()
+    Theme.Set((LR_TEST and LR_TEST.theme) or Save.data.theme)
+    Sfx.SetTrack(Theme.cur.music)
 
     input.mouseVisible = true
 
@@ -139,7 +143,10 @@ function Start()
     SubscribeToEvent("InputFocus", "HandleInputFocus")
 
     if LR_TEST and LR_TEST.autostart then
-        if LR_TEST.screen then SetScreen(LR_TEST.screen) else StartGame(LR_TEST.mode or "campaign") end
+        if LR_TEST.screen == "fight" then
+            Fight.Start()
+            SetScreen("fight")
+        elseif LR_TEST.screen then SetScreen(LR_TEST.screen) else StartGame(LR_TEST.mode or "campaign") end
     end
     print("=== " .. Data.TITLE .. " v" .. Data.VERSION .. " started ===")
 end
@@ -161,6 +168,7 @@ end
 function HandleInputFocus(eventType, eventData)
     local focus = eventData:GetBool("Focus")
     if not focus and screen_ == "game" then Game.SetPaused(true) end
+    if not focus and screen_ == "fight" then Fight.SetPaused(true) end
 end
 
 ---@param eventType string
@@ -172,6 +180,8 @@ function HandleKeyDown(eventType, eventData)
             if Game.S.state == "run" then Game.SetPaused(true)
             elseif Game.S.state == "paused" then Game.SetPaused(false) end
             G.minPressTime = G.t
+        elseif screen_ == "fight" then
+            Fight.SetPaused(not (Fight.S and Fight.S.paused))
         elseif screen_ ~= "menu" then
             SetScreen("menu")
         end
@@ -232,6 +242,19 @@ function HandleUpdate(eventType, eventData)
     local p = G.ptr
     if toastT_ > 0 then toastT_ = toastT_ - dt end
 
+    if screen_ == "fight" then
+        -- 墨斗支持多指：收集所有触点
+        local pts = {}
+        local nt = input:GetNumTouches()
+        for i = 0, nt - 1 do
+            local pos = input:GetTouch(i).position
+            pts[#pts + 1] = { x = pos.x / dpr_ / G.scale, y = pos.y / dpr_ / G.scale }
+        end
+        if nt == 0 and p.down then pts[1] = { x = p.x, y = p.y } end
+        local steps = (LR_TEST and LR_TEST.steps) or 1
+        for _ = 1, steps do Fight.Update(steps > 1 and 1 / 60 or dt, pts) end
+        return
+    end
     if screen_ == "game" and Game.S then
         if LR_TEST and LR_TEST.steps then
             -- 自动化测试：加速模拟
@@ -264,10 +287,33 @@ local function DrawCrystals()
     G.text(tostring(Save.data.crystals), x + 56, y + 26, 26, nvgRGBA(225, 255, 190, 255), "l")
 end
 
+local RAW = nvgRGBA == G.tc and (function(r, g, b, a) local was = G.raw; G.raw = true; local c = G.tc(r, g, b, a); G.raw = was; return c end) or nvgRGBA
+local LoadRank, RankTab
+
+local function ApplyTheme(id)
+    Theme.Set(id)
+    Save.data.theme = Theme.cur.id
+    Sfx.SetTrack(Theme.cur.music)
+end
+
+--- 朱砂印章
+local function Seal(x, y, size, ch)
+    G.raw = true
+    local c = Theme.cur.accent
+    G.rrect(x - size / 2, y - size / 2, size, size, size * 0.18, RAW(c[1], c[2], c[3], 235))
+    nvgFontFace(vg_, "sans")
+    nvgFontSize(vg_, size * 0.7)
+    nvgTextAlign(vg_, NVG_ALIGN_CENTER + NVG_ALIGN_MIDDLE)
+    local p = Theme.cur.light and { 244, 236, 220 } or Theme.cur.paper
+    nvgFillColor(vg_, RAW(p[1], p[2], p[3], 255))
+    nvgText(vg_, x, y, ch, nil)
+    G.raw = false
+end
+
 local function DrawMenu()
     local W, H = G.W, G.H
     local cx = W / 2
-    GameDraw.Background(cx, H * 0.36)
+    GameDraw.Background(cx, H * 0.5 - 275)
     DrawCrystals()
 
     -- 音效/音乐开关
@@ -275,25 +321,25 @@ local function DrawMenu()
         Save.data.sound = not Save.data.sound
         Sfx.enabled = Save.data.sound
         Save.Flush()
-        Sfx.Play("click")
+        Sfx.Play("tok")
     end
     if G.button(Save.data.music and "音乐 开" or "音乐 关", W - 134, 34 + G.safeTop, 106, 52, { ghost = true, size = 20, color = { 200, 212, 245 } }) then
         Save.data.music = not Save.data.music
         Sfx.SetMusic(Save.data.music)
         Save.Flush()
-        Sfx.Play("click")
+        Sfx.Play("tok")
     end
 
     -- 标题
-    local ty = H * 0.5 - 470
-    G.glow(cx, ty + 20, 300, { 255, 200, 110 }, 50)
-    G.text(Data.TITLE, cx, ty, 84, nvgRGBA(255, 236, 190, 255))
-    G.text("画 一 个 圈 ， 守 一 盏 灯", cx, ty + 70, 24, nvgRGBA(190, 205, 240, 230))
+    local ty = H * 0.5 - 490
+    G.text(Data.TITLE, cx - 26, ty, 84, nvgRGBA(255, 236, 190, 255))
+    Seal(cx + 236, ty + 6, 56, "夜")
+    G.text("画 一 个 圈 ， 守 一 盏 灯 ； 拔 一 次 剑 ， 过 一 重 关", cx, ty + 68, 21, nvgRGBA(190, 205, 240, 230))
 
     -- 演示：光点绕灯画圈
-    local ly = H * 0.5 - 235
+    local ly = H * 0.5 - 285
     local lantern = Data.LANTERN_BY_ID[Save.data.lantern] or Data.LANTERNS[1]
-    local R = 118
+    local R = 96
     local a0 = G.t * 2.2
     local vg = vg_
     nvgLineCap(vg, NVG_ROUND)
@@ -312,53 +358,108 @@ local function DrawMenu()
     local hr = R + 6 * sin(a0 * 3 + G.t)
     G.glow(cx + cos(a0) * hr, ly + sin(a0) * hr * 0.92, 40, lantern.color, 200)
     G.circle(cx + cos(a0) * hr, ly + sin(a0) * hr * 0.92, 9, nvgRGBA(255, 255, 245, 255))
-    GameDraw.Lantern(cx, ly, lantern.color, 1, 0, 1.15)
+    GameDraw.Lantern(cx, ly, lantern.color, 1, 0, 0.95)
 
-    -- 模式按钮
+    -- 玩法
     local d = Save.data
-    local bw = min(W - 120, 520)
+    local bw = min(W - 80, 580)
     local bx = cx - bw / 2
-    local by = H * 0.5 - 70
+    local by = H * 0.5 - 150
     local unlocked = (d.bestWave.campaign or 0) >= 3 or d.wins > 0
+    G.text("— 光 绳 —", cx, by - 22, 20, nvgRGBA(190, 205, 240, 200))
     local campSub
     if d.wins > 0 then campSub = "已守到天亮 " .. d.wins .. " 次 · 最高 " .. d.best.campaign
     elseif (d.bestWave.campaign or 0) > 0 then campSub = "最远守过第 " .. d.bestWave.campaign .. " 波 · 共 12 波"
-    else campSub = "12 波暗影，守到天亮" end
-    if G.button("守  夜", bx, by, bw, 104, { sub = campSub, size = 38 }) then
-        Sfx.Play("click")
+    else campSub = "画圈封印暗影 · 12 波守到天亮" end
+    if G.button("守  夜", bx, by, bw, 96, { sub = campSub, size = 36 }) then
+        Sfx.Play("tok")
         StartGame("campaign")
     end
-    local endSub = unlocked and ((d.best.endless or 0) > 0 and ("最远第 " .. d.bestWave.endless .. " 波 · 最高 " .. d.best.endless) or "无尽的暗影，看你能撑多久") or "守夜撑过第 3 波后解锁"
-    if G.button("长  夜", bx, by + 124, bw, 104, { sub = endSub, size = 38, color = { 150, 180, 255 }, disabled = not unlocked }) then
-        Sfx.Play("click")
+    local tw = (bw - 28) / 3
+    local lockSub = "撑过第 3 波解锁"
+    if G.button("长夜", bx, by + 110, tw, 84, { sub = unlocked and "无尽" or lockSub, size = 28, color = { 150, 180, 255 }, disabled = not unlocked }) then
+        Sfx.Play("tok")
         StartGame("endless")
     end
+    if G.button("行灯", bx + tw + 14, by + 110, tw, 84, { sub = unlocked and "灯笼会走" or lockSub, size = 28, color = { 170, 255, 200 }, disabled = not unlocked }) then
+        Sfx.Play("tok")
+        StartGame("walk")
+    end
     local _, mods = DailyInfo()
-    local dailySub = unlocked and (mods[1].name .. " + " .. mods[2].name) or "守夜撑过第 3 波后解锁"
-    if G.button("每日一夜", bx, by + 248, bw, 104, { sub = dailySub, size = 38, color = { 255, 150, 170 }, disabled = not unlocked }) then
-        Sfx.Play("click")
+    if G.button("每日", bx + (tw + 14) * 2, by + 110, tw, 84, { sub = unlocked and mods[1].name or lockSub, size = 28, color = { 255, 150, 170 }, disabled = not unlocked }) then
+        Sfx.Play("tok")
         StartGame("daily")
     end
-    local hw = (bw - 20) / 2
-    if G.button("灯笼铺", bx, by + 380, hw, 84, { ghost = true, color = { 200, 255, 160 } }) then
-        Sfx.Play("click")
+    G.text("— 墨 斗 —", cx, by + 226, 20, nvgRGBA(190, 205, 240, 200))
+    local fsub = (d.bestWave.fight or 0) > 0 and ("最远连胜 " .. d.bestWave.fight .. " 关 · 最高 " .. d.best.fight) or "单挑格斗 · 攻、挡、闪、弹反"
+    if G.button("拔  剑", bx, by + 248, bw, 96, { sub = fsub, size = 36, color = { 255, 130, 110 } }) then
+        Sfx.Play("swing")
+        Fight.Start()
+        SetScreen("fight")
+    end
+    local qw = (bw - 36) / 4
+    local qy = by + 366
+    if G.button("灯笼铺", bx, qy, qw, 72, { ghost = true, size = 22, color = { 200, 255, 160 } }) then
+        Sfx.Play("tok")
         SetScreen("lanterns")
     end
-    if G.button("暗影图鉴", bx + hw + 20, by + 380, hw, 84, { ghost = true, color = { 200, 212, 245 } }) then
-        Sfx.Play("click")
+    if G.button("图鉴", bx + (qw + 12), qy, qw, 72, { ghost = true, size = 22, color = { 200, 212, 245 } }) then
+        Sfx.Play("tok")
         SetScreen("help")
     end
     local gDone, gTotal = Goals.DoneCount()
-    if G.button("守夜手记", bx, by + 478, hw, 84, { ghost = true, sub = gDone .. " / " .. gTotal, size = 28, color = { 255, 214, 130 } }) then
-        Sfx.Play("click")
+    if G.button("手记 " .. gDone .. "/" .. gTotal, bx + (qw + 12) * 2, qy, qw, 72, { ghost = true, size = 22, color = { 255, 214, 130 } }) then
+        Sfx.Play("tok")
         SetScreen("goals")
     end
-    if G.button("排行榜", bx + hw + 20, by + 478, hw, 84, { ghost = true, color = { 255, 170, 190 } }) then
-        Sfx.Play("click")
-        LoadRank(rank_.tab)
+    if G.button("排行榜", bx + (qw + 12) * 3, qy, qw, 72, { ghost = true, size = 22, color = { 255, 170, 190 } }) then
+        Sfx.Play("tok")
+        LoadRank(RankTab())
         SetScreen("rank")
     end
+    -- 心情主题
+    if G.button("心情 · " .. Theme.cur.name, bx, qy + 90, bw, 76, { ghost = true, sub = "点这里换一套画面与配乐", size = 26, color = { 255, 214, 130 } }) then
+        Sfx.Play("tok")
+        SetScreen("themes")
+    end
     G.text("v" .. Data.VERSION .. " 测试版", cx, H - 34 - G.safeBottom, 18, nvgRGBA(150, 165, 200, 160))
+end
+
+local function DrawThemes()
+    local W, H = G.W, G.H
+    local cx = W / 2
+    GameDraw.Background(cx, H * 0.5)
+    G.dim(90)
+    G.text("今天是什么心情", cx, 140, 50, nvgRGBA(255, 236, 190, 255))
+    G.text("整套画面、配色和配乐一起换，随时可以再改", cx, 190, 22, nvgRGBA(190, 205, 240, 230))
+    local cw = min(W - 60, 620)
+    local ch = 176
+    local x = cx - cw / 2
+    for i, t in ipairs(Theme.LIST) do
+        local y = 240 + (i - 1) * (ch + 18)
+        local using = Theme.cur.id == t.id
+        G.rrect(x, y, cw, ch, 22, nvgRGBA(18, 24, 48, 225), using and nvgRGBA(255, 214, 130, 255) or nvgRGBA(150, 165, 200, 110), using and 3 or 1.5)
+        -- 色卡
+        G.raw = true
+        for k, c in ipairs(t.swatch) do
+            G.circle(x + 50 + (k - 1) * 34, y + 52, 22, RAW(c[1], c[2], c[3], 255))
+            G.ring(x + 50 + (k - 1) * 34, y + 52, 22, RAW(128, 128, 128, 160), 1.5)
+        end
+        G.raw = false
+        G.text(t.name, x + 170, y + 50, 34, nvgRGBA(255, 248, 230, 255), "l")
+        G.textBox(t.mood, x + 34, y + 96, cw - 210, 21, nvgRGBA(205, 215, 240, 255), "lt")
+        if using then
+            G.text("当前", x + cw - 96, y + ch / 2, 28, nvgRGBA(255, 214, 130, 255))
+        elseif G.button("换上", x + cw - 170, y + ch / 2 - 36, 144, 72, { size = 26 }) then
+            ApplyTheme(t.id)
+            Save.Flush()
+            Sfx.Play("pick")
+        end
+    end
+    if G.button("返回", cx - 130, 240 + 4 * (ch + 18) + 10, 260, 80, { ghost = true, color = { 170, 190, 240 } }) then
+        Sfx.Play("back")
+        SetScreen("menu")
+    end
 end
 
 local function DrawLanterns()
@@ -494,10 +595,11 @@ end
 local RANK_TABS = {
     { key = "lr_endless_best", name = "长夜榜" },
     { key = "lr_campaign_best", name = "守夜榜" },
+    { key = "lr_fight_best", name = "墨斗榜" },
 }
 local rank_ = { tab = 1, list = nil, mine = nil, err = nil, loading = false, token = 0 }
 
-local function LoadRank(tab)
+LoadRank = function(tab)
     rank_.tab = tab
     rank_.list, rank_.mine, rank_.err = nil, nil, nil
     rank_.loading = true
@@ -512,6 +614,8 @@ local function LoadRank(tab)
     end)
 end
 
+RankTab = function() return rank_.tab end
+
 local function DrawRank()
     local W, H = G.W, G.H
     local cx = W / 2
@@ -520,7 +624,7 @@ local function DrawRank()
     G.text("排行榜", cx, 150, 52, nvgRGBA(255, 236, 190, 255))
     local cw = min(W - 60, 620)
     local x = cx - cw / 2
-    local tw = (cw - 16) / 2
+    local tw = (cw - 32) / 3
     for i, t in ipairs(RANK_TABS) do
         local sel = rank_.tab == i
         if G.button(t.name, x + (i - 1) * (tw + 16), 200, tw, 64, { ghost = not sel, size = 26, color = sel and { 255, 200, 110 } or { 170, 190, 240 } }) and not sel then
@@ -550,7 +654,7 @@ local function DrawRank()
     if rank_.mine then
         G.text("我的名次  第 " .. tostring(rank_.mine.rank) .. " 名 · " .. tostring(rank_.mine.score) .. " 分", cx, by + 14, 24, nvgRGBA(200, 255, 170, 240))
     else
-        local best = rank_.tab == 1 and (Save.data.best.endless or 0) or (Save.data.best.campaign or 0)
+        local best = ({ Save.data.best.endless, Save.data.best.campaign, Save.data.best.fight })[rank_.tab] or 0
         G.text("我的最高分  " .. best, cx, by + 14, 24, nvgRGBA(200, 255, 170, 240))
     end
     if G.button("返回", cx - 130, by + 48, 260, 76, { ghost = true, color = { 170, 190, 240 } }) then
@@ -602,6 +706,20 @@ function HandleRender(eventType, eventData)
         DrawGoals()
     elseif screen_ == "rank" then
         DrawRank()
+    elseif screen_ == "themes" then
+        DrawThemes()
+    elseif screen_ == "fight" then
+        local act = Fight.Draw()
+        if act == "retry" then
+            Fight.Start()
+            G.minPressTime = G.t
+        elseif act == "menu" then
+            SetScreen("menu")
+        elseif act == "pause" then
+            Fight.SetPaused(true)
+        elseif act == "resume" then
+            Fight.SetPaused(false)
+        end
     elseif screen_ == "game" then
         HandleGameAction(GameDraw.Draw())
     end

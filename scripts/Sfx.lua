@@ -32,6 +32,14 @@ local FILES = {
     win = "audio/sfx/win.wav",
     lose = "audio/sfx/lose.wav",
     buy = "audio/sfx/buy.ogg",
+    swing = "audio/sfx/swing.wav",
+    dodge = "audio/sfx/dodge.wav",
+    clang = "audio/sfx/clang.wav",
+    parry = "audio/sfx/parry.wav",
+    hit = "audio/sfx/hit.wav",
+    heavy = "audio/sfx/heavy.wav",
+    ult = "audio/sfx/ult.wav",
+    tok = "audio/sfx/tok.wav",
 }
 local MUSIC = "audio/music/night_loop.ogg"
 
@@ -67,20 +75,30 @@ function Sfx.Play(name, gain, pitch)
     src:Play(s, freq, gain or 0.8)
 end
 
+local curTrack_ = nil
+
+--- 播放（或切换到）当前曲目
 function Sfx.PlayMusic()
     if not musicSource_ then return end
     if not Sfx.musicEnabled then
         musicSource_:Stop()
+        curTrack_ = nil
         return
     end
-    if musicSource_:IsPlaying() then return end
+    if curTrack_ == MUSIC and musicSource_:IsPlaying() then return end
     local s = cache:GetResource("Sound", MUSIC)
     if not s then
         print("[Sfx] missing music: " .. MUSIC)
         return
     end
     s.looped = true
-    musicSource_:Play(s, 0, 0.5)
+    musicSource_:Play(s, 0, 0.55)
+    curTrack_ = MUSIC
+end
+
+function Sfx.SetTrack(path)
+    MUSIC = path
+    Sfx.PlayMusic()
 end
 
 function Sfx.SetMusic(on)

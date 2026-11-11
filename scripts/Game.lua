@@ -185,7 +185,7 @@ local function spawnPos()
     local rx = min(W * 0.5 + 50, base + 230)
     local ry = min(H * 0.5 + 50, base + 230)
     local a = S.rng() * pi * 2
-    return S.cx + cos(a) * rx, S.cy + sin(a) * ry
+    return W * 0.5 + cos(a) * rx, H * 0.5 + sin(a) * ry
 end
 
 function Game.SpawnEnemy(etype, x, y)
@@ -904,6 +904,12 @@ function Game.Update(rawDt, ptr)
         dt = dt * 0.35
     end
     S.time = S.time + dt
+    if S.mode == "walk" then
+        -- 行灯：灯笼沿 8 字缓缓游走，暗影会跟着改道
+        local k = min(1, S.time / 6)
+        S.cx = G.W * 0.5 + sin(S.time * 0.21) * G.W * 0.27 * k
+        S.cy = G.H * 0.5 + sin(S.time * 0.37 + 0.8) * G.H * 0.17 * k
+    end
 
     updateRope(dt, ptr)
     if S.toughT > 0 then S.toughT = S.toughT - dt end

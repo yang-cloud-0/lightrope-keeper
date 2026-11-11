@@ -4,8 +4,10 @@ local Data = require "Data"
 local Game = require "Game"
 local Save = require "Save"
 local Sfx = require "Sfx"
+local Theme = require "Theme"
 
 local D = {}
+local nvgRGBA = G.tc
 
 local sin, cos, pi, floor, max, min, sqrt = math.sin, math.cos, math.pi, math.floor, math.max, math.min, math.sqrt
 
@@ -27,6 +29,8 @@ local function initBg()
 end
 
 function D.Background(cx, cy)
+    Theme.Background(cx, cy)
+    do return end
     local vg = G.vg
     local W, H = G.W, G.H
     if not stars_ then initBg() end
@@ -315,6 +319,19 @@ function D.Enemy(e)
     end
 end
 
+-- 灯笼与暗影是“实体”，不随主题改色
+local lanternRaw, enemyRaw = D.Lantern, D.Enemy
+function D.Lantern(x, y, color, hpRatio, hitT, scale)
+    G.raw = true
+    lanternRaw(x, y, color, hpRatio, hitT, scale)
+    G.raw = false
+end
+function D.Enemy(e)
+    G.raw = true
+    enemyRaw(e)
+    G.raw = false
+end
+
 -- ---------------------------------------------------------------------------
 -- 光绳
 -- ---------------------------------------------------------------------------
@@ -421,10 +438,12 @@ local function drawFx(S)
         nvgStrokeWidth(vg, 2 + 3 * k)
         nvgStroke(vg)
     end
+    G.raw = true
     for _, p in ipairs(S.parts) do
         local k = 1 - p.t / p.life
         G.circle(p.x, p.y, p.r * k + 0.5, G.col(p.c, 255 * k))
     end
+    G.raw = false
 end
 
 local function drawMotes(S)

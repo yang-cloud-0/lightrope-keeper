@@ -2,7 +2,7 @@
 local Data = {}
 
 Data.TITLE = "光绳守夜人"
-Data.VERSION = "0.2.0"
+Data.VERSION = "0.3.0"
 
 -- 暗影（敌人）定义。speed 单位：设计像素/秒
 Data.ENEMIES = {

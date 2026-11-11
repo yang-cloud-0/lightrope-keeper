@@ -12,7 +12,7 @@ local function ownedCount(d)
 end
 
 local function bestScore(d)
-    return math.max(d.best.campaign or 0, d.best.endless or 0, d.best.daily or 0)
+    return math.max(d.best.campaign or 0, d.best.endless or 0, d.best.daily or 0, d.best.walk or 0)
 end
 
 -- prog(d) 返回 当前值, 目标值
@@ -32,6 +32,8 @@ Goals.LIST = {
     { id = "daily3",    name = "日日守夜",   desc = "完成 3 次每日一夜",      reward = 30,  prog = function(d) return d.stats.dailyRuns, 3 end },
     { id = "score8k",   name = "高手",       desc = "单局达到 8000 分",       reward = 40,  prog = function(d) return bestScore(d), 8000 end },
     { id = "runs10",    name = "常客",       desc = "守夜 10 次",             reward = 20,  prog = function(d) return d.runs, 10 end },
+    { id = "fight3",    name = "初入江湖",   desc = "墨斗连胜 3 关",          reward = 20,  prog = function(d) return d.bestWave.fight or 0, 3 end },
+    { id = "fight8",    name = "问鼎宗师",   desc = "墨斗击败墨衣宗师",       reward = 100, prog = function(d) return d.bestWave.fight or 0, 8 end },
     { id = "lanterns",  name = "灯笼收藏家", desc = "集齐 5 盏灯笼",          reward = 60,  prog = function(d) return ownedCount(d), 5 end },
 }
 
