@@ -12,6 +12,7 @@ local GameDraw = require "GameDraw"
 local Goals = require "Goals"
 local Theme = require "Theme"
 local Fight = require "Fight"
+local RainMenu = require "RainMenu"
 local nvgRGBA = G.tc
 
 local DESIGN_W, DESIGN_H = 720, 1280
@@ -25,6 +26,7 @@ local lastMode_ = "campaign"
 local lastOpts_ = {}
 local wasDown_ = false
 local ignorePress_ = false  -- 本次按下起始于按钮区域，不传给对局
+local goalsPage_ = 1
 local toast_ = nil
 local toastT_ = 0
 
@@ -131,7 +133,8 @@ function Start()
     Sfx.Init()
     Sfx.enabled = Save.data.sound
     Sfx.musicEnabled = Save.data.music
-    Theme.Set((LR_TEST and LR_TEST.theme) or Save.data.theme)
+    -- Launch into rain menu on fresh save; remember user's chosen theme across sessions.
+    Theme.Set((LR_TEST and LR_TEST.theme) or Save.data.theme or "rain")
     Sfx.SetTrack(Theme.cur.music)
 
     input.mouseVisible = true
@@ -183,6 +186,8 @@ function HandleKeyDown(eventType, eventData)
             G.minPressTime = G.t
         elseif screen_ == "fight" then
             Fight.SetPaused(not (Fight.S and Fight.S.paused))
+        elseif screen_ == "menu" and Theme.cur.id == "rain" then
+            RainMenu.CloseModals()
         elseif screen_ ~= "menu" then
             SetScreen("menu")
         end
@@ -314,17 +319,20 @@ end
 local function DrawMenu()
     local W, H = G.W, G.H
     local cx = W / 2
-    GameDraw.Background(cx, H * 0.5 - 275)
+    local top = G.safeTop
+    local usableH = H - G.safeTop - G.safeBottom
+    local midY = top + usableH * 0.5
+    GameDraw.Background(cx, midY - 255)
     DrawCrystals()
 
     -- 音效/音乐开关
-    if G.button(Save.data.sound and "音效 开" or "音效 关", W - 250, 34 + G.safeTop, 106, 52, { ghost = true, size = 20, color = { 200, 212, 245 } }) then
+    if G.button(Save.data.sound and "音效 开" or "音效 关", W - 250, 34 + top, 106, 52, { ghost = true, size = 20, color = { 200, 212, 245 } }) then
         Save.data.sound = not Save.data.sound
         Sfx.enabled = Save.data.sound
         Save.Flush()
         Sfx.Play("tok")
     end
-    if G.button(Save.data.music and "音乐 开" or "音乐 关", W - 134, 34 + G.safeTop, 106, 52, { ghost = true, size = 20, color = { 200, 212, 245 } }) then
+    if G.button(Save.data.music and "音乐 开" or "音乐 关", W - 134, 34 + top, 106, 52, { ghost = true, size = 20, color = { 200, 212, 245 } }) then
         Save.data.music = not Save.data.music
         Sfx.SetMusic(Save.data.music)
         Save.Flush()
@@ -332,15 +340,15 @@ local function DrawMenu()
     end
 
     -- 标题
-    local ty = H * 0.5 - 490
-    G.text(Data.TITLE, cx - 26, ty, 84, nvgRGBA(255, 236, 190, 255))
-    Seal(cx + 236, ty + 6, 56, "夜")
-    G.text("画 一 个 圈 ， 守 一 盏 灯 ； 拔 一 次 剑 ， 过 一 重 关", cx, ty + 68, 21, nvgRGBA(190, 205, 240, 230))
+    local ty = max(130 + top, midY - 468)
+    G.text(Data.TITLE, cx - 26, ty, 82, nvgRGBA(255, 236, 190, 255))
+    Seal(cx + 236, ty + 6, 54, "夜")
+    G.text("一 盏 灯  ·  一 笔 封 夜  ·  拔 剑 破 妄", cx, ty + 66, 20, nvgRGBA(190, 205, 240, 230))
 
-    -- 演示：光点绕灯画圈
-    local ly = H * 0.5 - 285
+    -- 演示：光点绕灯画圈（实时反映当前装备灯笼与主题）
+    local ly = ty + 188
     local lantern = Data.LANTERN_BY_ID[Save.data.lantern] or Data.LANTERNS[1]
-    local R = 96
+    local R = 88
     local a0 = G.t * 2.2
     local vg = vg_
     nvgLineCap(vg, NVG_ROUND)
@@ -349,95 +357,108 @@ local function DrawMenu()
         for i = 0, 40 do
             local a = a0 - i * 0.12
             local rr = R + 6 * sin(a * 3 + G.t)
-            local x, y = cx + cos(a) * rr, ly + sin(a) * rr * 0.92
+            local x, y = cx + cos(a) * rr, ly + sin(a) * rr * 0.90
             if i == 0 then nvgMoveTo(vg, x, y) else nvgLineTo(vg, x, y) end
         end
-        nvgStrokeColor(vg, pass == 1 and G.col(lantern.color, 70) or nvgRGBA(255, 252, 235, 230))
+        nvgStrokeColor(vg, pass == 1 and G.col(lantern.color, 72) or nvgRGBA(255, 252, 235, 232))
         nvgStrokeWidth(vg, pass == 1 and 14 or 4)
         nvgStroke(vg)
     end
+    for k = 1, 4 do
+        local sa = a0 - k * 0.85
+        local sr = R + 6 * sin(sa * 3 + G.t)
+        G.circle(cx + cos(sa) * sr, ly + sin(sa) * sr * 0.90, 3.2 - k * 0.5, G.col(lantern.color, 200 - k * 35))
+    end
     local hr = R + 6 * sin(a0 * 3 + G.t)
-    G.glow(cx + cos(a0) * hr, ly + sin(a0) * hr * 0.92, 40, lantern.color, 200)
-    G.circle(cx + cos(a0) * hr, ly + sin(a0) * hr * 0.92, 9, nvgRGBA(255, 255, 245, 255))
-    GameDraw.Lantern(cx, ly, lantern.color, 1, 0, 0.95)
+    G.glow(cx + cos(a0) * hr, ly + sin(a0) * hr * 0.90, 38, lantern.color, 205)
+    G.circle(cx + cos(a0) * hr, ly + sin(a0) * hr * 0.90, 9, nvgRGBA(255, 255, 245, 255))
+    GameDraw.Lantern(cx, ly, lantern.color, 1, 0, 0.92)
 
     -- 玩法
     local d = Save.data
-    local bw = min(W - 80, 580)
+    local bw = min(W - 76, 588)
     local bx = cx - bw / 2
-    local by = H * 0.5 - 150
+    local by = ly + 136
+    local unlockedEarly = (d.bestWave.campaign or 0) >= 2 or d.wins > 0
     local unlocked = (d.bestWave.campaign or 0) >= 3 or d.wins > 0
-    G.text("— 光 绳 —", cx, by - 22, 20, nvgRGBA(190, 205, 240, 200))
+    G.text("— 光 绳 守 夜 —", cx, by - 20, 19, nvgRGBA(190, 205, 240, 205))
     local campSub
     if d.wins > 0 then campSub = "已守到天亮 " .. d.wins .. " 次 · 最高 " .. d.best.campaign
     elseif (d.bestWave.campaign or 0) > 0 then campSub = "最远守过第 " .. d.bestWave.campaign .. " 波 · 共 12 波"
-    else campSub = "画圈封印暗影 · 12 波守到天亮" end
-    if G.button("守  夜", bx, by, bw, 96, { sub = campSub, size = 36 }) then
+    else campSub = "画圈封印暗影 · 绕灯护阵 · 12 波天亮" end
+    if G.button("守  夜", bx, by, bw, 88, { sub = campSub, size = 34 }) then
         Sfx.Play("tok")
         StartGame("campaign")
     end
-    local tw = (bw - 28) / 3
-    local lockSub = "撑过第 3 波解锁"
-    if G.button("长夜", bx, by + 110, tw, 84, { sub = unlocked and "无尽" or lockSub, size = 28, color = { 150, 180, 255 }, disabled = not unlocked }) then
+    local gap4 = 10
+    local tw = (bw - gap4 * 3) / 4
+    local lock2, lock3 = "过第 2 波", "过第 3 波"
+    if G.button("长夜", bx, by + 98, tw, 76, { sub = unlocked and "无尽波次" or lock3, size = 24, color = { 150, 180, 255 }, disabled = not unlocked }) then
         Sfx.Play("tok")
         StartGame("endless")
     end
-    if G.button("行灯", bx + tw + 14, by + 110, tw, 84, { sub = unlocked and "灯笼会走" or lockSub, size = 28, color = { 170, 255, 200 }, disabled = not unlocked }) then
+    if G.button("行灯", bx + tw + gap4, by + 98, tw, 76, { sub = unlockedEarly and "灯笼游走" or lock2, size = 24, color = { 170, 255, 200 }, disabled = not unlockedEarly }) then
         Sfx.Play("tok")
         StartGame("walk")
     end
+    if G.button("破阵", bx + (tw + gap4) * 2, by + 98, tw, 76, { sub = unlockedEarly and "圈阵爆破" or lock2, size = 24, color = { 255, 214, 130 }, disabled = not unlockedEarly }) then
+        Sfx.Play("tok")
+        StartGame("beacon")
+    end
     local _, mods = DailyInfo()
-    if G.button("每日", bx + (tw + 14) * 2, by + 110, tw, 84, { sub = unlocked and mods[1].name or lockSub, size = 28, color = { 255, 150, 170 }, disabled = not unlocked }) then
+    if G.button("每日", bx + (tw + gap4) * 3, by + 98, tw, 76, { sub = unlocked and mods[1].name or lock3, size = 24, color = { 255, 150, 170 }, disabled = not unlocked }) then
         Sfx.Play("tok")
         StartGame("daily")
     end
-    G.text("— 墨 斗 —", cx, by + 226, 20, nvgRGBA(190, 205, 240, 200))
-    local fsub = (d.bestWave.fight or 0) > 0 and ("最远连胜 " .. d.bestWave.fight .. " 关 · 最高 " .. d.best.fight) or "单挑格斗 · 攻、挡、闪、弹反"
-    if G.button("拔  剑", bx, by + 248, bw, 96, { sub = fsub, size = 36, color = { 255, 130, 110 } }) then
+    G.text("— 墨 斗 单 挑 —", cx, by + 202, 19, nvgRGBA(190, 205, 240, 205))
+    local fsub = (d.bestWave.fight or 0) > 0 and ("最远连胜 " .. d.bestWave.fight .. " 关 · 最高 " .. d.best.fight) or "攻 · 挡 · 闪 · 弹反追击斩"
+    if G.button("拔  剑", bx, by + 220, bw, 88, { sub = fsub, size = 34, color = { 255, 130, 110 } }) then
         Sfx.Play("swing")
         Fight.Start()
         SetScreen("fight")
     end
     local qw = (bw - 36) / 4
-    local qy = by + 366
-    if G.button("灯笼铺", bx, qy, qw, 72, { ghost = true, size = 22, color = { 200, 255, 160 } }) then
+    local qy = by + 324
+    if G.button("灯笼铺", bx, qy, qw, 68, { ghost = true, size = 22, color = { 200, 255, 160 } }) then
         Sfx.Play("tok")
         SetScreen("lanterns")
     end
-    if G.button("图鉴", bx + (qw + 12), qy, qw, 72, { ghost = true, size = 22, color = { 200, 212, 245 } }) then
+    if G.button("图鉴", bx + (qw + 12), qy, qw, 68, { ghost = true, size = 22, color = { 200, 212, 245 } }) then
         Sfx.Play("tok")
         SetScreen("help")
     end
     local gDone, gTotal = Goals.DoneCount()
-    if G.button("手记 " .. gDone .. "/" .. gTotal, bx + (qw + 12) * 2, qy, qw, 72, { ghost = true, size = 22, color = { 255, 214, 130 } }) then
+    if G.button("手记 " .. gDone .. "/" .. gTotal, bx + (qw + 12) * 2, qy, qw, 68, { ghost = true, size = 22, color = { 255, 214, 130 } }) then
         Sfx.Play("tok")
         SetScreen("goals")
     end
-    if G.button("排行榜", bx + (qw + 12) * 3, qy, qw, 72, { ghost = true, size = 22, color = { 255, 170, 190 } }) then
+    if G.button("排行榜", bx + (qw + 12) * 3, qy, qw, 68, { ghost = true, size = 22, color = { 255, 170, 190 } }) then
         Sfx.Play("tok")
         LoadRank(RankTab())
         SetScreen("rank")
     end
     -- 心情主题
-    if G.button("心情 · " .. Theme.cur.name, bx, qy + 90, bw, 76, { ghost = true, sub = "点这里换一套画面与配乐", size = 26, color = { 255, 214, 130 } }) then
+    if G.button("心情 · " .. Theme.cur.name, bx, qy + 80, bw, 70, { ghost = true, sub = "水墨 · 冰蓝 · 雨夜 · 萤火（全套画面与配乐）", size = 25, color = { 255, 214, 130 } }) then
         Sfx.Play("tok")
         SetScreen("themes")
     end
-    G.text("v" .. Data.VERSION .. " 测试版", cx, H - 34 - G.safeBottom, 18, nvgRGBA(150, 165, 200, 160))
+    G.text("v" .. Data.VERSION, cx, H - 46 - G.safeBottom, 18, nvgRGBA(150, 165, 200, 190), nil, false)
 end
 
 local function DrawThemes()
     local W, H = G.W, G.H
     local cx = W / 2
+    local top = G.safeTop
     GameDraw.Background(cx, H * 0.5)
     G.dim(90)
-    G.text("今天是什么心情", cx, 140, 50, nvgRGBA(255, 236, 190, 255))
-    G.text("整套画面、配色和配乐一起换，随时可以再改", cx, 190, 22, nvgRGBA(190, 205, 240, 230))
+    G.text("今天是什么心情", cx, 118 + top, 50, nvgRGBA(255, 236, 190, 255))
+    G.text("整套画面、配色和配乐一起换，随时可以再改", cx, 168 + top, 22, nvgRGBA(190, 205, 240, 230))
     local cw = min(W - 60, 620)
-    local ch = 176
+    local ch = 172
     local x = cx - cw / 2
+    local y0 = 216 + top
     for i, t in ipairs(Theme.LIST) do
-        local y = 240 + (i - 1) * (ch + 18)
+        local y = y0 + (i - 1) * (ch + 16)
         local using = Theme.cur.id == t.id
         G.rrect(x, y, cw, ch, 22, nvgRGBA(18, 24, 48, 225), using and nvgRGBA(255, 214, 130, 255) or nvgRGBA(150, 165, 200, 110), using and 3 or 1.5)
         -- 色卡
@@ -457,7 +478,8 @@ local function DrawThemes()
             Sfx.Play("pick")
         end
     end
-    if G.button("返回", cx - 130, 240 + 4 * (ch + 18) + 10, 260, 80, { ghost = true, color = { 170, 190, 240 } }) then
+    local backY = min(y0 + 4 * (ch + 16) + 12, H - G.safeBottom - 96)
+    if G.button("返回", cx - 130, backY, 260, 76, { ghost = true, color = { 170, 190, 240 } }) then
         Sfx.Play("back")
         SetScreen("menu")
     end
@@ -466,18 +488,19 @@ end
 local function DrawLanterns()
     local W, H = G.W, G.H
     local cx = W / 2
+    local top = G.safeTop
     GameDraw.Background(cx, H * 0.5)
     G.dim(120)
     DrawCrystals()
-    G.text("灯笼铺", cx, 150, 56, nvgRGBA(255, 236, 190, 255))
-    G.text("用萤晶换一盏新灯，开局就不一样", cx, 200, 22, nvgRGBA(190, 205, 240, 230))
+    G.text("灯笼铺", cx, 128 + top, 54, nvgRGBA(255, 236, 190, 255))
+    G.text("用萤晶换一盏新灯，开局就不一样", cx, 178 + top, 22, nvgRGBA(190, 205, 240, 230))
     local d = Save.data
     local cw = min(W - 60, 620)
-    local ch = 150
+    local ch = 146
     local x = cx - cw / 2
-    local y0 = 250
+    local y0 = 224 + top
     for i, l in ipairs(Data.LANTERNS) do
-        local y = y0 + (i - 1) * (ch + 18)
+        local y = y0 + (i - 1) * (ch + 16)
         local owned = d.owned[l.id]
         local using = d.lantern == l.id
         G.rrect(x, y, cw, ch, 22, nvgRGBA(18, 24, 48, 235), G.col(l.color, using and 255 or 110), using and 3 or 1.5)
@@ -515,7 +538,8 @@ local function DrawLanterns()
             end
         end
     end
-    if G.button("返回", cx - 130, y0 + 5 * (ch + 18) + 16, 260, 80, { ghost = true, color = { 170, 190, 240 } }) then
+    local backY = min(y0 + 5 * (ch + 16) + 12, H - G.safeBottom - 96)
+    if G.button("返回", cx - 130, backY, 260, 76, { ghost = true, color = { 170, 190, 240 } }) then
         Sfx.Play("back")
         SetScreen("menu")
     end
@@ -526,30 +550,34 @@ local HELP_ORDER = { "wisp", "dart", "brute", "splitter", "cutter", "shell", "bo
 local function DrawHelp()
     local W, H = G.W, G.H
     local cx = W / 2
+    local top = G.safeTop
     GameDraw.Background(cx, H * 0.5)
     G.dim(140)
-    G.text("暗影图鉴", cx, 110, 52, nvgRGBA(255, 236, 190, 255))
+    G.text("暗影图鉴", cx, 84 + top, 50, nvgRGBA(255, 236, 190, 255))
     local cw = min(W - 60, 640)
     local x = cx - cw / 2
-    G.textBox("按住拖动画出光绳，首尾交叉成圈即可封印圈内的暗影。圈越小、越圆，伤害越高；松手光绳消散。", x, 150, cw, 22, nvgRGBA(205, 215, 240, 255), "ct")
-    local y0 = 250
-    local rowH = 96
+    G.textBox("按住拖动画出光绳，首尾交叉成圈即可封印圈内的暗影。圈越小、越圆，伤害越高；松手光绳消散。", x, 122 + top, cw, 21, nvgRGBA(205, 215, 240, 255), "ct")
+    local y0 = 204 + top
+    local availH = H - G.safeBottom - 104 - y0
+    local rowH = min(92, floor(availH / #HELP_ORDER))
     for i, id in ipairs(HELP_ORDER) do
         local def = Data.ENEMIES[id]
         local y = y0 + (i - 1) * rowH
-        G.rrect(x, y, cw, rowH - 10, 18, nvgRGBA(18, 24, 48, 220), G.col(def.color, 90), 1.5)
-        local r = min(def.r, 30)
+        G.rrect(x, y, cw, rowH - 8, 18, nvgRGBA(18, 24, 48, 220), G.col(def.color, 90), 1.5)
+        local r = min(def.r, 27)
         local e = {
-            type = id, def = def, x = x + 54, y = y + (rowH - 10) / 2, r = r, hp = 1, maxHp = 1, t = G.t + i,
+            type = id, def = def, x = x + 52, y = y + (rowH - 8) / 2, r = r, hp = 1, maxHp = 1, t = G.t + i,
             born = 1, flash = 0, slowT = 0, dizzy = 0, hidden = false, armor = (id == "shell"),
             vx = -40, vy = 0, charging = 0, dead = false,
         }
         if id == "phantom" then e.hidden = (G.t % 3.8) > 2.3 end
         GameDraw.Enemy(e)
-        G.text(def.name, x + 108, y + 28, 28, G.col(def.color, 255), "l")
-        G.textBox(Data.ENEMY_TIPS[id], x + 108, y + 46, cw - 130, 21, nvgRGBA(205, 215, 240, 255), "lt")
+        G.text(def.name, x + 104, y + 24, 26, G.col(def.color, 255), "l")
+        G.text("生命 " .. def.hp, x + cw - 20, y + 24, 19, nvgRGBA(175, 192, 225, 220), "r", false)
+        G.textBox(Data.ENEMY_TIPS[id], x + 104, y + 42, cw - 126, 20, nvgRGBA(205, 215, 240, 255), "lt")
     end
-    if G.button("返回", cx - 130, y0 + #HELP_ORDER * rowH + 14, 260, 80, { ghost = true, color = { 170, 190, 240 } }) then
+    local backY = min(y0 + #HELP_ORDER * rowH + 10, H - G.safeBottom - 92)
+    if G.button("返回", cx - 130, backY, 260, 74, { ghost = true, color = { 170, 190, 240 } }) then
         Sfx.Play("back")
         SetScreen("menu")
     end
@@ -558,38 +586,58 @@ end
 local function DrawGoals()
     local W, H = G.W, G.H
     local cx = W / 2
+    local top = G.safeTop
     GameDraw.Background(cx, H * 0.5)
     G.dim(140)
     DrawCrystals()
     local done, total = Goals.DoneCount()
-    G.text("守夜手记", cx, 150, 52, nvgRGBA(255, 236, 190, 255))
-    G.text("已达成 " .. done .. " / " .. total .. " · 达成即得萤晶", cx, 196, 22, nvgRGBA(190, 205, 240, 230))
+    G.text("守夜手记", cx, 128 + top, 52, nvgRGBA(255, 236, 190, 255))
+    G.text("已达成 " .. done .. " / " .. total .. " · 达成即得萤晶", cx, 176 + top, 22, nvgRGBA(190, 205, 240, 230))
+    local perPage = 9
+    local totalPages = max(1, math.ceil(#Goals.LIST / perPage))
+    goalsPage_ = G.clamp(goalsPage_, 1, totalPages)
+    local startIdx = (goalsPage_ - 1) * perPage + 1
+    local endIdx = min(#Goals.LIST, startIdx + perPage - 1)
+
     local cw = min(W - 50, 660)
     local x = cx - cw / 2
-    local y0 = 232
-    local rowH = 56
+    local y0 = 222 + top
+    local rowH = 88
     local d = Save.data
-    for i, g in ipairs(Goals.LIST) do
-        local y = y0 + (i - 1) * rowH
+    for idx = startIdx, endIdx do
+        local slot = idx - startIdx
+        local g = Goals.LIST[idx]
+        local y = y0 + slot * rowH
         local ok = d.goals[g.id]
         local cur, target = g.prog(d)
         cur = min(cur or 0, target)
-        G.rrect(x, y, cw, rowH - 8, 14, nvgRGBA(18, 24, 48, 220), ok and nvgRGBA(255, 214, 130, 150) or nvgRGBA(120, 135, 180, 60), 1.5)
+        G.rrect(x, y, cw, rowH - 10, 16, nvgRGBA(18, 24, 48, 225), ok and nvgRGBA(255, 214, 130, 165) or nvgRGBA(120, 135, 180, 70), 1.5)
         if ok then
-            G.circle(x + 30, y + 24, 13, nvgRGBA(255, 214, 130, 255))
-            G.text("✓", x + 30, y + 24, 20, nvgRGBA(40, 26, 10, 255), "c", false)
+            G.circle(x + 34, y + (rowH - 10) / 2, 14, nvgRGBA(255, 214, 130, 255))
+            G.text("✓", x + 34, y + (rowH - 10) / 2, 20, nvgRGBA(40, 26, 10, 255), "c", false)
         else
-            G.ring(x + 30, y + 24, 12, nvgRGBA(150, 165, 200, 160), 2)
+            G.ring(x + 34, y + (rowH - 10) / 2, 13, nvgRGBA(150, 165, 200, 160), 2)
         end
-        G.text(g.name, x + 58, y + 24, 24, ok and nvgRGBA(255, 236, 190, 255) or nvgRGBA(235, 240, 255, 255), "l")
+        G.text(g.name, x + 64, y + 26, 26, ok and nvgRGBA(255, 236, 190, 255) or nvgRGBA(235, 240, 255, 255), "l")
         local descStr = g.desc
         if not ok and target > 1 then descStr = descStr .. "（" .. cur .. "/" .. target .. "）" end
-        G.text(descStr, x + 196, y + 24, 20, nvgRGBA(180, 195, 228, 255), "l", false)
-        G.text((ok and "已领 " or "+") .. g.reward, x + cw - 18, y + 24, 22, ok and nvgRGBA(150, 165, 200, 200) or nvgRGBA(200, 255, 140, 255), "r", false)
+        G.text(descStr, x + 64, y + 54, 20, nvgRGBA(185, 200, 230, 245), "l", false)
+        G.text((ok and "已领 " or "+") .. g.reward .. " 萤晶", x + cw - 20, y + (rowH - 10) / 2, 22, ok and nvgRGBA(150, 165, 200, 200) or nvgRGBA(200, 255, 140, 255), "r", false)
     end
-    if G.button("返回", cx - 130, y0 + #Goals.LIST * rowH + 12, 260, 76, { ghost = true, color = { 170, 190, 240 } }) then
+
+    local navY = min(y0 + perPage * rowH + 14, H - G.safeBottom - 96)
+    G.text("第 " .. goalsPage_ .. " / " .. totalPages .. " 页", cx, navY - 18, 20, nvgRGBA(185, 200, 230, 210))
+    if G.button("上一页", x, navY + 6, 160, 72, { ghost = true, size = 24, disabled = goalsPage_ <= 1, color = { 190, 210, 245 } }) then
+        Sfx.Play("click")
+        goalsPage_ = goalsPage_ - 1
+    end
+    if G.button("返回", cx - 100, navY + 6, 200, 72, { ghost = true, size = 26, color = { 170, 190, 240 } }) then
         Sfx.Play("back")
         SetScreen("menu")
+    end
+    if G.button("下一页", x + cw - 160, navY + 6, 160, 72, { ghost = true, size = 24, disabled = goalsPage_ >= totalPages, color = { 190, 210, 245 } }) then
+        Sfx.Play("click")
+        goalsPage_ = goalsPage_ + 1
     end
 end
 
@@ -620,45 +668,46 @@ RankTab = function() return rank_.tab end
 local function DrawRank()
     local W, H = G.W, G.H
     local cx = W / 2
+    local top = G.safeTop
     GameDraw.Background(cx, H * 0.5)
     G.dim(140)
-    G.text("排行榜", cx, 150, 52, nvgRGBA(255, 236, 190, 255))
+    G.text("排行榜", cx, 118 + top, 52, nvgRGBA(255, 236, 190, 255))
     local cw = min(W - 60, 620)
     local x = cx - cw / 2
     local tw = (cw - 32) / 3
     for i, t in ipairs(RANK_TABS) do
         local sel = rank_.tab == i
-        if G.button(t.name, x + (i - 1) * (tw + 16), 200, tw, 64, { ghost = not sel, size = 26, color = sel and { 255, 200, 110 } or { 170, 190, 240 } }) and not sel then
+        if G.button(t.name, x + (i - 1) * (tw + 16), 170 + top, tw, 62, { ghost = not sel, size = 26, color = sel and { 255, 200, 110 } or { 170, 190, 240 } }) and not sel then
             Sfx.Play("click")
             LoadRank(i)
         end
     end
-    local y0 = 290
-    local rowH = 50
+    local y0 = 256 + top
+    local availH = H - G.safeBottom - 148 - y0
+    local rowH = min(48, floor(availH / 15))
     G.rrect(x, y0 - 8, cw, 15 * rowH + 16, 20, nvgRGBA(16, 22, 46, 225), nvgRGBA(255, 214, 130, 80), 1.5)
     if rank_.list and #rank_.list > 0 then
-        local key = RANK_TABS[rank_.tab].key
         for i, e in ipairs(rank_.list) do
             local y = y0 + (i - 1) * rowH + rowH / 2
             if e.isMe then G.rrect(x + 6, y - rowH / 2 + 3, cw - 12, rowH - 6, 12, nvgRGBA(255, 214, 130, 40)) end
             local rc = i == 1 and nvgRGBA(255, 214, 110, 255) or (i <= 3 and nvgRGBA(220, 230, 255, 255) or nvgRGBA(160, 175, 210, 255))
-            G.text(tostring(i), x + 40, y, i <= 3 and 28 or 24, rc, "c", false)
-            G.text(e.name .. (e.isMe and "（我）" or ""), x + 80, y, 24, nvgRGBA(235, 240, 255, 255), "l", false)
-            G.text(tostring(e.score), x + cw - 24, y, 26, nvgRGBA(255, 244, 214, 255), "r", false)
+            G.text(tostring(i), x + 40, y, i <= 3 and 26 or 22, rc, "c", false)
+            G.text(e.name .. (e.isMe and "（我）" or ""), x + 80, y, 22, nvgRGBA(235, 240, 255, 255), "l", false)
+            G.text(tostring(e.score), x + cw - 24, y, 24, nvgRGBA(255, 244, 214, 255), "r", false)
         end
     else
         local msg = "正在点灯查看……"
         if not rank_.loading then msg = rank_.err or "还没有人上榜，去当第一个守夜人" end
-        G.textBox(msg, x + 30, y0 + 300, cw - 60, 24, nvgRGBA(190, 205, 240, 230), "ct")
+        G.textBox(msg, x + 30, y0 + 15 * rowH * 0.42, cw - 60, 24, nvgRGBA(190, 205, 240, 230), "ct")
     end
-    local by = y0 + 15 * rowH + 22
+    local by = min(y0 + 15 * rowH + 22, H - G.safeBottom - 126)
     if rank_.mine then
-        G.text("我的名次  第 " .. tostring(rank_.mine.rank) .. " 名 · " .. tostring(rank_.mine.score) .. " 分", cx, by + 14, 24, nvgRGBA(200, 255, 170, 240))
+        G.text("我的名次  第 " .. tostring(rank_.mine.rank) .. " 名 · " .. tostring(rank_.mine.score) .. " 分", cx, by + 10, 24, nvgRGBA(200, 255, 170, 240))
     else
         local best = ({ Save.data.best.endless, Save.data.best.campaign, Save.data.best.fight })[rank_.tab] or 0
-        G.text("我的最高分  " .. best, cx, by + 14, 24, nvgRGBA(200, 255, 170, 240))
+        G.text("我的最高分  " .. best, cx, by + 10, 24, nvgRGBA(200, 255, 170, 240))
     end
-    if G.button("返回", cx - 130, by + 48, 260, 76, { ghost = true, color = { 170, 190, 240 } }) then
+    if G.button("返回", cx - 130, by + 38, 260, 74, { ghost = true, color = { 170, 190, 240 } }) then
         Sfx.Play("back")
         SetScreen("menu")
     end
@@ -720,14 +769,28 @@ function HandleRender(eventType, eventData)
     elseif screen_ == "fight" then
         local act = Fight.Draw()
         if act == "retry" then
+            Sfx.Play("click")
             Fight.Start()
             G.minPressTime = G.t
         elseif act == "menu" then
+            Sfx.Play("back")
             SetScreen("menu")
         elseif act == "pause" then
+            Sfx.Play("click")
             Fight.SetPaused(true)
         elseif act == "resume" then
+            Sfx.Play("click")
             Fight.SetPaused(false)
+        elseif act == "sound" then
+            Sfx.Play("click")
+            Save.data.sound = not Save.data.sound
+            Sfx.enabled = Save.data.sound
+            Save.Flush()
+        elseif act == "music" then
+            Sfx.Play("click")
+            Save.data.music = not Save.data.music
+            Sfx.SetMusic(Save.data.music)
+            Save.Flush()
         end
     elseif screen_ == "game" then
         HandleGameAction(GameDraw.Draw())
@@ -745,3 +808,6 @@ function HandleRender(eventType, eventData)
     G.ptr.released = false
     G.ptr.pressed = false
 end
+
+
+

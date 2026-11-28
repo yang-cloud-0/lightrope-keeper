@@ -236,41 +236,43 @@ end
 local function bgRain(cx, cy, W, H)
     local vg = G.vg
     local sd = seeds()
-    fillRect(0, 0, W, H, nvgLinearGradient(vg, 0, 0, 0, H, RGBA(18, 22, 30, 255), RGBA(30, 38, 48, 255)))
-    -- 偶尔的闪电
+    fillRect(0, 0, W, H, nvgLinearGradient(vg, 0, 0, 0, H, RGBA(14, 19, 30, 255), RGBA(26, 35, 48, 255)))
+    -- 偶尔的远天微光
     local ft = (G.t % 17)
     if ft < 0.25 then
-        fillRect(0, 0, W, H, nvgLinearGradient(vg, 0, 0, 0, H, RGBA(200, 215, 255, floor(70 * (1 - ft * 4))), RGBA(200, 215, 255, 0)))
+        fillRect(0, 0, W, H, nvgLinearGradient(vg, 0, 0, 0, H, RGBA(190, 210, 250, floor(55 * (1 - ft * 4))), RGBA(190, 210, 250, 0)))
     end
-    -- 远处的屋檐与灯
-    ridge(H * 0.33, 26, 3, 0.4, RGBA(10, 13, 20, 255), W, H * 0.42)
+    -- 月霭微晕（偏向右上留白，不遮标题）
+    glow(W * 0.82, H * 0.22, 220, 120, 150, 195, 32)
+    -- 远处屋檐剪影与柔和檐灯
+    ridge(H * 0.36, 22, 3, 0.5, RGBA(9, 13, 21, 240), W, H * 0.44)
     for k = 0, 3 do
-        local x = W * (0.14 + k * 0.25)
-        local y = H * 0.335 + sin(k * 2.1) * 10
-        glow(x, y, 70, 255, 190, 110, 60 + 14 * sin(G.t * 2 + k))
-        G.circle(x, y, 5, RGBA(255, 220, 160, 230))
+        local x = W * (0.12 + k * 0.26)
+        local y = H * 0.368 + sin(k * 2.1) * 8
+        glow(x, y, 56, 255, 188, 108, 46 + 10 * sin(G.t * 2 + k))
+        G.circle(x, y, 4.2, RGBA(255, 220, 156, 215))
     end
-    -- 灯下湿地的反光
-    glow(cx, cy, min(W, H) * 0.75, 255, 190, 120, 40)
+    -- 灯下湿地的柔暖反光
+    glow(cx, cy, min(W, H) * 0.72, 255, 192, 118, 46)
     nvgBeginPath(vg)
-    nvgEllipse(vg, cx, cy + 120, 150, 26)
-    nvgFillPaint(vg, nvgRadialGradient(vg, cx, cy + 120, 4, 160, RGBA(255, 200, 130, 46), RGBA(255, 200, 130, 0)))
+    nvgEllipse(vg, cx, cy + 118, 165, 28)
+    nvgFillPaint(vg, nvgRadialGradient(vg, cx, cy + 118, 4, 170, RGBA(255, 200, 130, 52), RGBA(255, 200, 130, 0)))
     nvgFill(vg)
     -- 水洼涟漪
-    for i = 60, 74 do
+    for i = 60, 76 do
         local s = sd[i]
         local ph = (G.t * (0.5 + s.a * 0.5) + s.b * 3) % 1.6
         if ph < 1 then
             nvgBeginPath(vg)
             nvgEllipse(vg, s.x * W, H * (0.5 + s.y * 0.46), 6 + ph * 34, (6 + ph * 34) * 0.32)
-            nvgStrokeColor(vg, RGBA(170, 190, 215, floor(90 * (1 - ph))))
-            nvgStrokeWidth(vg, 1.5)
+            nvgStrokeColor(vg, RGBA(170, 194, 220, floor(86 * (1 - ph))))
+            nvgStrokeWidth(vg, 1.4)
             nvgStroke(vg)
         end
     end
-    -- 雨丝
+    -- 细密斜雨丝
     nvgBeginPath(vg)
-    for i = 1, 60 do
+    for i = 1, 68 do
         local s = sd[i]
         local y = ((s.y + G.t * (0.9 + s.a * 0.6)) % 1.1 - 0.05) * H
         local x = ((s.x - G.t * 0.08) % 1.1 - 0.05) * W
@@ -278,8 +280,8 @@ local function bgRain(cx, cy, W, H)
         nvgMoveTo(vg, x, y)
         nvgLineTo(vg, x - len * 0.18, y + len)
     end
-    nvgStrokeColor(vg, RGBA(170, 190, 220, 70))
-    nvgStrokeWidth(vg, 1.4)
+    nvgStrokeColor(vg, RGBA(175, 196, 226, 68))
+    nvgStrokeWidth(vg, 1.35)
     nvgStroke(vg)
     ridge(H - 26, 14, 8, 5.0, RGBA(8, 10, 16, 255), W, H)
 end
