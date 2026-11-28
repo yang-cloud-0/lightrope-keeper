@@ -30,7 +30,7 @@
 
 ## 验证
 
-`scripts/RainMenuChecks.lua` 是运行时校验脚本（主按钮防误触、主题切换、破阵引爆、弹反追击、双生影成对、共鸣预测与激活、夜魇狂暴、倍速、AI 代守、段位换算），用 TapTap 制造运行时的 `-validate-test=RainMenuChecks.lua` 运行，共 19 条断言。`devtests/_bot.lua` 是自动画圈的机器人入口，用来跑整局流程。
+`scripts/RainMenuChecks.lua` 是运行时校验脚本（主按钮防误触、主题切换、破阵引爆、弹反追击、双生影成对、共鸣预测与激活、夜魇狂暴、倍速、AI 代守、段位换算），用 TapTap 制造运行时的 `-validate-test=RainMenuChecks.lua` 运行，共 16 条断言。`devtests/_bot.lua` 是自动画圈的机器人入口，用来跑整局流程。
 
 ## 更新记录
 
