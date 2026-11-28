@@ -152,13 +152,15 @@ function G.button(label, x, y, w, h, opts)
     local off = held and 3 or 0
     local rad = opts.radius or min(h * 0.5, 26)
     local alpha = opts.disabled and 90 or 255
+    local borderAlpha = (hover and not opts.disabled and not held) and 235 or 150
     if opts.ghost then
-        G.rrect(x, y + off, w, h, rad, G.rgba(20, 28, 52, 170 * alpha / 255), G.col(c, 150 * alpha / 255), 2)
+        local fillAlpha = (hover and not opts.disabled) and 205 or 170
+        G.rrect(x, y + off, w, h, rad, G.rgba(20, 28, 52, fillAlpha * alpha / 255), G.col(c, borderAlpha * alpha / 255), hover and not opts.disabled and 2.5 or 2)
     else
         -- 外发光
         nvgBeginPath(vg)
         nvgRoundedRect(vg, x - 14, y - 14 + off, w + 28, h + 28, rad + 14)
-        nvgFillPaint(vg, nvgBoxGradient(vg, x, y + off, w, h, rad, 22, G.col(c, 70 * alpha / 255), G.col(c, 0)))
+        nvgFillPaint(vg, nvgBoxGradient(vg, x, y + off, w, h, rad, 22, G.col(c, (hover and not opts.disabled and 95 or 70) * alpha / 255), G.col(c, 0)))
         nvgFill(vg)
         nvgBeginPath(vg)
         nvgRoundedRect(vg, x, y + off, w, h, rad)
@@ -166,13 +168,14 @@ function G.button(label, x, y, w, h, opts)
             nvgFillPaint(vg, nvgLinearGradient(vg, x, y + off, x, y + h + off,
                 RAW_RGBA(252, 248, 238, alpha), RAW_RGBA(238, 230, 212, alpha)))
         else
+            local boost = (hover and not opts.disabled and not held) and 14 or 0
             nvgFillPaint(vg, nvgLinearGradient(vg, x, y + off, x, y + h + off,
-                G.rgba(c[1] * 0.55 + 20, c[2] * 0.55 + 20, c[3] * 0.55 + 30, alpha),
-                G.rgba(c[1] * 0.28 + 10, c[2] * 0.28 + 12, c[3] * 0.28 + 26, alpha)))
+                G.rgba(c[1] * 0.55 + 20 + boost, c[2] * 0.55 + 20 + boost, c[3] * 0.55 + 30 + boost, alpha),
+                G.rgba(c[1] * 0.28 + 10 + boost * 0.5, c[2] * 0.28 + 12 + boost * 0.5, c[3] * 0.28 + 26 + boost * 0.5, alpha)))
         end
         nvgFill(vg)
-        nvgStrokeColor(vg, G.col(c, 220 * alpha / 255))
-        nvgStrokeWidth(vg, (G.theme and G.theme.light) and 3 or 2)
+        nvgStrokeColor(vg, G.col(c, (hover and not opts.disabled and 255 or 220) * alpha / 255))
+        nvgStrokeWidth(vg, (G.theme and G.theme.light) and 3 or (hover and not opts.disabled and 2.5 or 2))
         nvgStroke(vg)
     end
     local size = opts.size or 30

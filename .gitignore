@@ -103,3 +103,6 @@ templates/
 tools/
 urhox-libs/
 # <<< TapTap Maker AI dev kit (local only) <<<
+# Local-only artifacts
+scripts.7z
+screenshots/
