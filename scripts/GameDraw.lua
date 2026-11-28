@@ -712,7 +712,7 @@ local function drawResult(S)
     end
     -- 优先提示段位晋升，其次是 AI 代守的收益说明
     local special = nil
-    if S.aiUsed then special = "AI 代守：萤晶只得四成，不计入纪录、段位与排行榜" end
+    if S.aiUsed then special = "AI 代守：萤晶四成，不计纪录、段位与排行榜" end
     if S.rankGain and S.rankGain > 0 and S.rankBefore then
         local before = Goals.RankInfo(S.rankBefore)
         local now = Goals.RankInfo(Save.data.rankPts)
