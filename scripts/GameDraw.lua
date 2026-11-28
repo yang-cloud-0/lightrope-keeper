@@ -103,9 +103,9 @@ function D.Lantern(x, y, color, hpRatio, hitT, scale)
     -- 竹骨
     nvgStrokeColor(vg, nvgRGBA(120, 70, 40, 120))
     nvgStrokeWidth(vg, 2)
-    for i = -1, 1 do
+    for _, rx in ipairs({ 12, 24 }) do
         nvgBeginPath(vg)
-        nvgEllipse(vg, 0, 0, 36 - math.abs(i) * 0 - (i == 0 and 24 or 0) + (i ~= 0 and -10 or 0), 42)
+        nvgEllipse(vg, 0, 0, rx, 42)
         nvgStroke(vg)
     end
     -- 上下盖
@@ -358,15 +358,17 @@ function D.Rope(S)
         strokeRope(pts, head.x, head.y, G.col(lc, 40), 26)
         strokeRope(pts, head.x, head.y, G.col(lc, 110), 12)
         strokeRope(pts, head.x, head.y, G.rgba(255, 252, 235, 255), 4.5)
-        -- 绳尾提示（快用完时变红）
-        if full > 0.97 then
-            G.circle(pts[1].x, pts[1].y, 7, G.rgba(255, 130, 110, 230))
+        -- 绳尾提示（接近上限时渐变为琥珀红）
+        if full > 0.85 then
+            local k = min(1, (full - 0.85) / 0.15)
+            G.circle(pts[1].x, pts[1].y, 6 + 2 * k, G.rgba(255, 190 - 70 * k, 120 - 20 * k, 235))
         else
             G.circle(pts[1].x, pts[1].y, 5, G.col(lc, 220))
         end
     end
     if head.active then
-        G.glow(head.x, head.y, 54, lc, 200)
+        local pulse = 1 + 0.08 * sin(G.t * 10)
+        G.glow(head.x, head.y, 54 * pulse, lc, 200)
         G.circle(head.x, head.y, 11, G.rgba(255, 255, 245, 255))
         if S.stats.toughCd > 0 and S.toughT <= 0 then
             G.ring(head.x, head.y, 20, G.rgba(230, 200, 150, 220), 3)
@@ -388,6 +390,7 @@ local function drawFx(S)
     end
     for _, s in ipairs(S.seals) do
         local k = 1 - s.t / s.life
+        local p = s.t / s.life
         local poly = s.poly
         nvgBeginPath(vg)
         nvgMoveTo(vg, poly[1].x, poly[1].y)
@@ -396,7 +399,7 @@ local function drawFx(S)
         if s.echo then
             nvgFillColor(vg, G.rgba(190, 170, 255, 120 * k))
         elseif s.hit then
-            nvgFillColor(vg, G.rgba(255, 236, 170, 170 * k))
+            nvgFillColor(vg, G.rgba(255, 236, 170, 175 * k))
         else
             nvgFillColor(vg, G.rgba(200, 215, 255, 60 * k))
         end
@@ -404,6 +407,34 @@ local function drawFx(S)
         nvgStrokeColor(vg, G.rgba(255, 255, 240, 255 * k))
         nvgStrokeWidth(vg, 3 + 5 * k)
         nvgStroke(vg)
+        if s.hit and s.gx and not s.echo then
+            local shrink = max(0.15, 1 - p * 0.72)
+            nvgBeginPath(vg)
+            for i = 1, #poly do
+                local vx = s.gx + (poly[i].x - s.gx) * shrink
+                local vy = s.gy + (poly[i].y - s.gy) * shrink
+                if i == 1 then nvgMoveTo(vg, vx, vy) else nvgLineTo(vg, vx, vy) end
+            end
+            nvgClosePath(vg)
+            nvgStrokeColor(vg, G.rgba(255, 224, 130, 210 * k))
+            nvgStrokeWidth(vg, 2.5)
+            nvgStroke(vg)
+        end
+    end
+    for _, b in ipairs(S.beacons or {}) do
+        if not b.dead then
+            local ratio = max(0, 1 - b.t / b.life)
+            local pulse = 0.85 + 0.15 * sin(G.t * 6 + b.t)
+            G.glow(b.x, b.y, 68 * pulse, { 120, 230, 255 }, 125)
+            G.ring(b.x, b.y, 32 * pulse, G.rgba(140, 235, 255, 215), 2.5)
+            nvgBeginPath(vg)
+            nvgArc(vg, b.x, b.y, 39, -pi / 2, -pi / 2 + pi * 2 * ratio, NVG_CW)
+            nvgStrokeColor(vg, G.rgba(255, 226, 130, 230))
+            nvgStrokeWidth(vg, 3.5)
+            nvgStroke(vg)
+            G.circle(b.x, b.y, 12, G.rgba(220, 250, 255, 235))
+            G.text("灵阵", b.x, b.y - 48, 18, G.rgba(165, 242, 255, 245))
+        end
     end
     for _, ec in ipairs(S.echoes) do
         local poly = ec.poly
@@ -480,6 +511,8 @@ local function drawHud(S)
     local waveStr
     if S.mode == "campaign" then
         waveStr = "第 " .. max(1, S.wave) .. " / " .. #Data.CAMPAIGN_WAVES .. " 波"
+    elseif S.mode == "beacon" then
+        waveStr = "破阵 · 第 " .. max(1, S.wave) .. " 波"
     else
         waveStr = "第 " .. max(1, S.wave) .. " 波"
     end
@@ -570,7 +603,6 @@ end
 -- ---------------------------------------------------------------------------
 local function drawLevelUp(S)
     local W, H = G.W, G.H
-    S.choiceT = S.choiceT + 0.016
     G.dim(175)
     G.text("选择一份祝福", W / 2, H * 0.5 - 330, 46, nvgRGBA(255, 236, 190, 255))
     G.text("萤火汇聚，灯火更盛", W / 2, H * 0.5 - 282, 22, nvgRGBA(190, 205, 240, 220))
@@ -720,7 +752,9 @@ function D.Draw()
     D.Background(S.cx, S.cy)
     drawFx(S)
     drawMotes(S)
-    for _, e in ipairs(S.enemies) do D.Enemy(e) end
+    for _, e in ipairs(S.enemies) do
+        if not e.dead then D.Enemy(e) end
+    end
     D.Rope(S)
     local L = S.lantern
     D.Lantern(S.cx, S.cy, L.def.color, L.hp / L.maxHp, L.hitT, 1)

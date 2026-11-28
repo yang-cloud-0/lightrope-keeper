@@ -247,14 +247,14 @@ function Game.Start(mode, opts)
         mode = mode, mods = {}, modList = opts.mods or {}, rng = makeRng(seed),
         cx = G.W * 0.5, cy = G.H * 0.5,
         time = 0, wave = 0, waveT = 0, waveTotal = 0, queue = {}, interT = 1.2,
-        enemies = {}, motes = {}, parts = {}, texts = {}, fields = {}, echoes = {}, bolts = {}, seals = {}, rings = {},
+        enemies = {}, motes = {}, parts = {}, texts = {}, fields = {}, echoes = {}, bolts = {}, seals = {}, rings = {}, beacons = {},
         rope = { pts = {}, len = 0 },
         head = { x = G.W * 0.5, y = G.H * 0.5 + 200, active = false, stun = 0 },
         lantern = { id = lantern.id, def = lantern, hp = 5, maxHp = 5, hitT = 0, pulseT = 0 },
         up = {}, stats = {}, xp = 0, level = 1, pending = 0, choices = nil,
         score = 0, kills = 0, bestCombo = 0, motesGot = 0, seals_n = 0,
         state = "run", win = false, shake = 0, hint = nil, hintT = 0, banner = nil,
-        toughT = 0, seen = {}, boss = nil, overT = 0, newBest = false,
+        toughT = 0, beaconCd = 2.0, lanternGuardT = 0, seen = {}, boss = nil, overT = 0, newBest = false,
         rounds = 0, bossKills = 0, hitsTaken = 0, revived = false, reviveT = 0, newGoals = {}, goalReward = 0,
         tutorial = not Save.data.tutorialDone, firstSeal = false, slowmo = 0,
     }
@@ -466,7 +466,14 @@ function Game.Seal(poly, scale, isEcho)
         j = i
     end
     local area = abs(area2) * 0.5
-    if area < 700 then return false end
+    if area < 700 then
+        if not isEcho then
+            local cx = (poly[1].x + poly[max(1, floor(n * 0.5))].x) * 0.5
+            local cy = (poly[1].y + poly[max(1, floor(n * 0.5))].y) * 0.5
+            burst(cx, cy, { 210, 225, 255 }, 4, 90, 2.5)
+        end
+        return false
+    end
     local gx, gy = cxs / (3 * area2), cys / (3 * area2)
     local eqR = sqrt(area / pi)
     local roundness = 4 * pi * area / (perim * perim)
@@ -505,11 +512,14 @@ function Game.Seal(poly, scale, isEcho)
             else
                 survivors[#survivors + 1] = e
                 addText(e.x, e.y - e.r - 14, string.format("%.1f", dmg), { 255, 230, 150 }, 22, 0.7)
+                local dx, dy = e.x - S.cx, e.y - S.cy
+                local d = max(1, sqrt(dx * dx + dy * dy))
                 if e.type == "boss" then
-                    local dx, dy = e.x - S.cx, e.y - S.cy
-                    local d = max(1, sqrt(dx * dx + dy * dy))
                     e.kx, e.ky = e.kx + dx / d * 160, e.ky + dy / d * 160
                     e.charging, e.dashT = 0, 0
+                else
+                    -- 普通暗影被封印冲击轻度震退
+                    e.kx, e.ky = e.kx + dx / d * 210, e.ky + dy / d * 210
                 end
             end
         end
@@ -521,8 +531,57 @@ function Game.Seal(poly, scale, isEcho)
         if not m.dead and pointInPoly(m.x, m.y, poly) then m.got = true end
     end
 
+    -- 破阵模式：将灵阵光柱圈入闭合光绳即可引爆净光破暗
+    if not isEcho and S.mode == "beacon" and S.beacons then
+        for i = 1, #S.beacons do
+            local b = S.beacons[i]
+            if not b.dead and pointInPoly(b.x, b.y, poly) then
+                b.dead = true
+                local R = 250
+                S.rings[#S.rings + 1] = { x = b.x, y = b.y, r0 = 26, r1 = R, t = 0, life = 0.52, c = { 130, 235, 255 }, fill = true }
+                burst(b.x, b.y, { 160, 240, 255 }, 24, 340, 5)
+                S.score = S.score + 150
+                addText(b.x, b.y - 34, "灵阵破暗！+150", { 165, 245, 255 }, 32, 1.2)
+                Sfx.Play("sealBig", 0.9, 1.15)
+                shake(10)
+                dropMotes(b.x, b.y, 5)
+                for j = 1, #enemies do
+                    local o = enemies[j]
+                    if not o.dead and not o.hidden then
+                        local dx, dy = o.x - b.x, o.y - b.y
+                        local d2 = dx * dx + dy * dy
+                        if d2 < (R + o.r) * (R + o.r) then
+                            local d = max(1, sqrt(d2))
+                            o.kx, o.ky = o.kx + dx / d * 360, o.ky + dy / d * 360
+                            if Game.Damage(o, 3, "beacon") then kills = kills + 1 end
+                        end
+                    end
+                end
+            end
+        end
+    end
+
+    -- 护灯震荡：一笔绕灯成圈且命中暗影时触发金光震退（6 秒冷却）
+    if not isEcho and #hits > 0 and pointInPoly(S.cx, S.cy, poly) and (S.lanternGuardT or 0) <= 0 then
+        S.lanternGuardT = 6.0
+        local R = 175
+        S.rings[#S.rings + 1] = { x = S.cx, y = S.cy, r0 = 42, r1 = R, t = 0, life = 0.45, c = { 255, 226, 130 }, fill = true }
+        addText(S.cx, S.cy - 96, "护灯震荡！", { 255, 226, 130 }, 28, 1.0)
+        for j = 1, #enemies do
+            local o = enemies[j]
+            if not o.dead and not o.hidden then
+                local dx, dy = o.x - S.cx, o.y - S.cy
+                local d = max(1, sqrt(dx * dx + dy * dy))
+                if d < R + o.r then
+                    o.kx, o.ky = o.kx + dx / d * 380, o.ky + dy / d * 380
+                    Game.Damage(o, 1, "guard")
+                end
+            end
+        end
+    end
+
     -- 视觉
-    S.seals[#S.seals + 1] = { poly = poly, t = 0, life = isEcho and 0.3 or 0.45, hit = #hits > 0, echo = isEcho }
+    S.seals[#S.seals + 1] = { poly = poly, gx = gx, gy = gy, t = 0, life = isEcho and 0.3 or 0.45, hit = #hits > 0, echo = isEcho }
     if #hits > 0 then
         local label = string.format("×%.1f", mult)
         if isCrit then label = "灵闪 " .. label end
@@ -688,6 +747,10 @@ local function updateRope(dt, ptr)
     end
     pts[n + 1] = { x = nx, y = ny }
     rope.len = rope.len + md
+    if #S.parts < 200 and math.random() < 0.32 then
+        local lc = S.lantern.def.color
+        S.parts[#S.parts + 1] = { x = nx, y = ny, vx = (math.random() - 0.5) * 40, vy = (math.random() - 0.5) * 40 - 16, t = 0, life = 0.28, c = lc, r = 2.4 }
+    end
     -- 超出长度则从尾部收短
     local maxLen = S.stats.ropeLen
     while rope.len > maxLen and #pts > 2 do
@@ -897,6 +960,11 @@ function Game.Update(rawDt, ptr)
         if S.reviveT <= 0 then Game.Finish(false) end
         return
     end
+    if S.state == "levelup" then
+        S.choiceT = (S.choiceT or 0) + rawDt
+        updateFx(rawDt)
+        return
+    end
     if S.state ~= "run" then return end
     local dt = min(rawDt, 0.05)
     if S.slowmo > 0 then
@@ -913,6 +981,25 @@ function Game.Update(rawDt, ptr)
 
     updateRope(dt, ptr)
     if S.toughT > 0 then S.toughT = S.toughT - dt end
+    if (S.lanternGuardT or 0) > 0 then S.lanternGuardT = S.lanternGuardT - dt end
+
+    -- 破阵模式：周期生成灵阵光柱
+    if S.mode == "beacon" and S.beacons then
+        for _, b in ipairs(S.beacons) do
+            b.t = b.t + dt
+            if b.t >= b.life then b.dead = true end
+        end
+        sweep(S.beacons)
+        S.beaconCd = S.beaconCd - dt
+        if S.beaconCd <= 0 and #S.beacons < 2 then
+            S.beaconCd = 5.5
+            local a = S.rng() * pi * 2
+            local dist = rnd(155, 255)
+            local bx = G.clamp(S.cx + cos(a) * dist, 95, G.W - 95)
+            local by = G.clamp(S.cy + sin(a) * dist, 220 + G.safeTop, G.H - 180 - G.safeBottom)
+            S.beacons[#S.beacons + 1] = { x = bx, y = by, t = 0, life = 15, dead = false }
+        end
+    end
 
     -- 波次
     if S.interT > 0 then
@@ -933,7 +1020,10 @@ function Game.Update(rawDt, ptr)
     for i = 1, count do
         local e = enemies[i]
         if not e.dead then updateEnemy(e, dt) end
-        if S.state ~= "run" then return end
+        if S.state ~= "run" then
+            sweep(enemies)
+            return
+        end
     end
     sweep(enemies)
 
@@ -1036,6 +1126,9 @@ function Game.Update(rawDt, ptr)
         if ml > 0 and w % (4 - ml) == 0 and S.lantern.hp < S.lantern.maxHp then
             S.lantern.hp = S.lantern.hp + 1
             addText(S.cx, S.cy - 100, "回春 +1", { 150, 255, 170 }, 28, 1.4)
+        elseif S.mode == "campaign" and (w == 4 or w == 8) and S.lantern.hp < S.lantern.maxHp then
+            S.lantern.hp = S.lantern.hp + 1
+            addText(S.cx, S.cy - 100, "守夜小歇 +1", { 255, 224, 150 }, 28, 1.4)
         end
         if S.tutorial and w >= 2 then
             S.tutorial = false
@@ -1085,6 +1178,7 @@ function Game.OpenLevelUp()
     S.choices = choices
     S.state = "levelup"
     S.choiceT = 0
+    G.minPressTime = G.t
     clearRope()
     S.head.active = false
     Sfx.Play("level", 0.8)
