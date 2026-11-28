@@ -95,8 +95,8 @@ end
 function Fight.Start()
     F = {
         stage = 1, score = 0, parries = 0, dodges = 0, perks = {}, texts = {}, parts = {}, darts = {},
-        p = { x = 130, hp = 100, maxHp = 100, en = 0, state = "idle", st = 0, combo = 0, queued = false, blockStart = -9, dodgeCd = 0, inv = 0, dodgeDir = -1, flash = 0, hitDone = false, t = 0 },
-        foe = nil, phase = "intro", phaseT = 0, shake = 0, stop = 0, time = 0, slow = 0,
+        p = { x = 130, hp = 100, maxHp = 100, en = 0, state = "idle", st = 0, combo = 0, queued = false, blockStart = -9, dodgeCd = 0, inv = 0, dodgeDir = -1, flash = 0, hitDone = false, counterHit = false, t = 0 },
+        foe = nil, phase = "intro", phaseT = 0, shake = 0, stop = 0, time = 0, slow = 0, counterT = 0, ultBeamT = 0,
         held = {}, prev = {}, choices = nil, paused = false, over = false, overT = 0, crystals = 0, newBest = false,
         hint = (Save.data.bestWave.fight or 0) < 1, newGoals = {}, goalReward = 0, ironUsed = false,
     }
@@ -112,12 +112,12 @@ local BTN = {}
 local function layoutButtons()
     local W, H = G.W, G.H
     local b = H - G.safeBottom
-    BTN.left  = { x = 84, y = b - 150, r = 62, label = "◀" }
-    BTN.right = { x = 226, y = b - 150, r = 62, label = "▶" }
-    BTN.atk   = { x = W - 104, y = b - 160, r = 72, label = "攻" }
-    BTN.blk   = { x = W - 256, y = b - 122, r = 56, label = "挡" }
-    BTN.dge   = { x = W - 222, y = b - 262, r = 56, label = "闪" }
-    BTN.ult   = { x = W - 84, y = b - 316, r = 50, label = "绝" }
+    BTN.left  = { x = 78, y = b - 150, r = 58, label = "◀", key = "A" }
+    BTN.right = { x = 228, y = b - 150, r = 58, label = "▶", key = "D" }
+    BTN.atk   = { x = W - 104, y = b - 160, r = 72, label = "攻", key = "J" }
+    BTN.blk   = { x = W - 256, y = b - 122, r = 56, label = "挡", key = "K" }
+    BTN.dge   = { x = W - 222, y = b - 262, r = 56, label = "闪", key = "L" }
+    BTN.ult   = { x = W - 84, y = b - 316, r = 50, label = "绝", key = "I" }
 end
 
 local function readInput(points)
@@ -125,7 +125,7 @@ local function readInput(points)
     for name, b in pairs(BTN) do
         for _, pt in ipairs(points) do
             local dx, dy = pt.x - b.x, pt.y - b.y
-            if dx * dx + dy * dy <= (b.r + 14) * (b.r + 14) then
+            if dx * dx + dy * dy <= (b.r + 8) * (b.r + 8) then
                 held[name] = true
                 break
             end
@@ -272,14 +272,15 @@ local function foeStrike(move)
         if F.time - p.blockStart <= parryWindow() then
             F.parries = F.parries + 1
             F.score = F.score + 30
+            F.counterT = 1.15
             gainEn(26 * (1 + 0.5 * lv("flow")))
-            addText(p.x + 40, gy - 240, "弹反！", { 255, 230, 130 }, 44, 1.0)
-            spark(p.x + 50, gy - 120, { 255, 240, 180 }, 18, 420)
+            addText(p.x + 40, gy - 240, "弹反！可追击", { 255, 230, 130 }, 40, 1.0)
+            spark(p.x + 50, gy - 120, { 255, 240, 180 }, 20, 440)
             hitstop(0.16)
             shake(10)
             F.slow = max(F.slow, 0.45)
             Sfx.Play("parry", 1.0)
-            staggerFoe(1.25)
+            staggerFoe(1.3)
         else
             p.hp = max(1, p.hp - dmg * 0.15)
             p.x = max(60, p.x - 22)
@@ -306,16 +307,23 @@ local ATK = {
     { dur = 0.44, hitAt = 0.14, dmg = 15, lunge = 44 },
 }
 
-local function startAttack(n)
+local function startAttack(n, counter)
     local p = F.p
     p.state, p.st, p.combo, p.hitDone, p.queued = "atk", 0, n, false, false
-    Sfx.Play("swing", 0.55, 0.95 + n * 0.08)
+    p.counterHit = not not counter
+    if counter then
+        F.counterT = 0
+        addText(p.x + 20, groundY() - 210, "追击斩！", { 255, 224, 120 }, 34, 0.85)
+    end
+    Sfx.Play("swing", 0.55, counter and 1.25 or (0.95 + n * 0.08))
 end
 
 local function updatePlayer(dt, held, pressed)
     local p, e = F.p, F.foe
     p.t = p.t + dt
     p.st = p.st + dt
+    if F.counterT and F.counterT > 0 then F.counterT = max(0, F.counterT - dt) end
+    if F.ultBeamT and F.ultBeamT > 0 then F.ultBeamT = max(0, F.ultBeamT - dt) end
     if p.flash > 0 then p.flash = p.flash - dt end
     if p.inv > 0 then p.inv = p.inv - dt end
     if p.dodgeCd > 0 then p.dodgeCd = p.dodgeCd - dt end
@@ -332,6 +340,7 @@ local function updatePlayer(dt, held, pressed)
         if u < 0.5 then p.x = p.x + (p.ultTo - p.x) * min(1, dt * 22) end
         if not p.hitDone and p.st >= 0.16 then
             p.hitDone = true
+            F.ultBeamT = 0.42
             Sfx.Play("ult", 1.0)
             hurtFoe(40 * dmgMul, { sure = true })
             if not e.dead then staggerFoe(0.9) end
@@ -349,33 +358,38 @@ local function updatePlayer(dt, held, pressed)
     end
     if s == "atk" then
         local a = ATK[min(p.combo, 3)]
-        if p.st < a.hitAt then p.x = p.x + a.lunge / a.hitAt * dt end
+        local lunge = p.counterHit and (a.lunge + 48) or a.lunge
+        if p.st < a.hitAt then p.x = p.x + lunge / a.hitAt * dt end
         if not p.hitDone and p.st >= a.hitAt then
             p.hitDone = true
-            if e.x - p.x <= 150 and not e.dead then
-                hurtFoe(a.dmg * dmgMul)
+            if e.x - p.x <= (p.counterHit and 178 or 150) and not e.dead then
+                hurtFoe(a.dmg * dmgMul * (p.counterHit and 1.6 or 1))
             end
-            if p.combo >= 3 and lv("wave") > 0 then
-                F.darts[#F.darts + 1] = { x = p.x + 60, y = groundY() - 110, v = 760, dmg = 8 * lv("wave") * dmgMul, reflected = true, wave = true }
+            if (p.combo >= 3 and lv("wave") > 0) or p.counterHit then
+                local wdmg = p.counterHit and (10 * dmgMul) or (8 * lv("wave") * dmgMul)
+                F.darts[#F.darts + 1] = { x = p.x + 60, y = groundY() - 110, v = 780, dmg = wdmg, reflected = true, wave = true }
             end
         end
         if pressed.atk and p.st > 0.08 then p.queued = true end
         if pressed.dge and p.dodgeCd <= 0 and p.st >= a.hitAt then s = "idle" end      -- 闪避可取消收招
         if p.st >= a.dur then
             if p.queued and p.combo < 3 then
-                startAttack(p.combo + 1)
+                startAttack(p.combo + 1, false)
                 return
             end
-            p.state, p.st, p.combo = "idle", 0, 0
+            p.state, p.st, p.combo, p.counterHit = "idle", 0, 0, false
         end
         if s ~= "idle" then return end
-        p.state, p.st, p.combo = "idle", 0, 0
+        p.state, p.st, p.combo, p.counterHit = "idle", 0, 0, false
     end
     if s == "block" then
         if not held.blk then
             p.state, p.st = "idle", 0
         else
-            if pressed.dge and p.dodgeCd <= 0 then
+            if pressed.atk and F.counterT and F.counterT > 0 then
+                startAttack(3, true)
+                return
+            elseif pressed.dge and p.dodgeCd <= 0 then
                 -- 允许从格挡直接闪
             else
                 return
@@ -407,7 +421,11 @@ local function updatePlayer(dt, held, pressed)
         return
     end
     if pressed.atk then
-        startAttack(1)
+        if F.counterT and F.counterT > 0 then
+            startAttack(3, true)
+        else
+            startAttack(1, false)
+        end
         return
     end
     local mv = 0
@@ -538,8 +556,9 @@ local function updateDarts(dt)
                     d.v = 820
                     d.dmg = 15
                     F.parries = F.parries + 1
+                    F.counterT = 1.15
                     gainEn(18 * (1 + 0.5 * lv("flow")))
-                    addText(p.x + 40, gy - 240, "弹回！", { 255, 230, 130 }, 38)
+                    addText(p.x + 40, gy - 240, "弹回！可追击", { 255, 230, 130 }, 36)
                     spark(p.x + 46, gy - 112, { 255, 240, 180 }, 12, 360)
                     hitstop(0.1)
                     Sfx.Play("parry", 0.9, 1.2)
@@ -724,14 +743,19 @@ local function drawFighter(x, gy, facing, pose, style)
     nvgClosePath(vg)
     nvgFillColor(vg, colA(style.color, al * 0.9))
     nvgFill(vg)
-    -- 腿
+    -- 腿（大腿+小腿屈膝动态步态）
+    local backFootX = -22 - step
+    local frontFootX = 24 + step
+    local kneeBend = 10 + abs(lean) * 14 + (step ~= 0 and 4 or 0)
     nvgBeginPath(vg)
-    nvgMoveTo(vg, hipX, hipY)
-    nvgLineTo(vg, -20 - step, 0)
-    nvgMoveTo(vg, hipX, hipY)
-    nvgLineTo(vg, 24 + step, 0)
+    nvgMoveTo(vg, hipX - 4, hipY)
+    nvgLineTo(vg, (hipX + backFootX) * 0.5 - 4, hipY * 0.5 - kneeBend * 0.3)
+    nvgLineTo(vg, backFootX, 0)
+    nvgMoveTo(vg, hipX + 4, hipY)
+    nvgLineTo(vg, (hipX + frontFootX) * 0.5 + kneeBend * 0.6, hipY * 0.5 - kneeBend * 0.4)
+    nvgLineTo(vg, frontFootX, 0)
     nvgStrokeColor(vg, colA(fg, al))
-    nvgStrokeWidth(vg, 10)
+    nvgStrokeWidth(vg, 10.5)
     nvgStroke(vg)
     -- 躯干（袍）
     nvgBeginPath(vg)
@@ -785,14 +809,21 @@ local function drawFighter(x, gy, facing, pose, style)
     local tipX, tipY = handX + cos(ang) * wl, handY + sin(ang) * wl
     if pose.trail then
         local a0, a1 = pose.trail[1], pose.trail[2]
+        local ta = pose.trailA or 1
+        local tc = pose.glow or th.accent
+        -- 双层月牙剑气：外层染光 + 锋刃亮白弧
         nvgBeginPath(vg)
-        nvgMoveTo(vg, handX + cos(a0) * 26, handY + sin(a0) * 26)
-        nvgArc(vg, handX, handY, wl + 6, a0, a1, a1 > a0 and NVG_CW or NVG_CCW)
-        nvgLineTo(vg, handX + cos(a1) * 26, handY + sin(a1) * 26)
+        nvgMoveTo(vg, handX + cos(a0) * 24, handY + sin(a0) * 24)
+        nvgArc(vg, handX, handY, wl + 14, a0, a1, a1 > a0 and NVG_CW or NVG_CCW)
+        nvgLineTo(vg, handX + cos(a1) * 24, handY + sin(a1) * 24)
         nvgClosePath(vg)
-        local tc = pose.glow or th.fg
-        nvgFillColor(vg, colA(tc, 120 * (pose.trailA or 1)))
+        nvgFillColor(vg, colA(tc, 145 * ta))
         nvgFill(vg)
+        nvgBeginPath(vg)
+        nvgArc(vg, handX, handY, wl + 10, a0, a1, a1 > a0 and NVG_CW or NVG_CCW)
+        nvgStrokeColor(vg, colA({ 255, 252, 235 }, 225 * ta))
+        nvgStrokeWidth(vg, 4.5)
+        nvgStroke(vg)
     end
     local wc = pose.glow or fg
     if pose.glow then
@@ -852,8 +883,9 @@ local function playerPose(p)
             if u >= w then pose.trail = { -0.25, 0.25 } end
         end
         pose.trailA = max(0, 1 - (u - w) / 0.5)
-        pose.lean = 0.5
-        pose.step = 14
+        if p.counterHit then pose.glow = { 255, 224, 120 } end
+        pose.lean = p.counterHit and 0.72 or 0.5
+        pose.step = p.counterHit and 22 or 14
     elseif s == "block" then
         pose.sword = -1.45
         pose.reach = 40
@@ -981,6 +1013,13 @@ local function drawButtons()
             nvgFillColor(G.vg, colA(c, 255 * a))
             nvgText(G.vg, b.x, b.y, b.label, nil)
         end
+        if b.key then
+            nvgFontFace(G.vg, "sans")
+            nvgFontSize(G.vg, 15)
+            nvgTextAlign(G.vg, NVG_ALIGN_CENTER + NVG_ALIGN_MIDDLE)
+            nvgFillColor(G.vg, colA(c, 165 * a))
+            nvgText(G.vg, b.x, b.y + b.r + (name == "ult" and 13 or -14), b.key, nil)
+        end
     end
     G.raw = false
 end
@@ -1071,10 +1110,11 @@ function Fight.Draw()
     local p, e = F.p, F.foe
     -- 红招的范围预警
     if e.state == "windup" and e.move and e.move.kind == "red" then
-        local u = e.st / e.windupDur
-        local reach = e.move.range + (e.move.lunge or 0)
+        local u = min(1, e.st / e.windupDur)
+        local reach = e.move.range + (e.move.lunge or 0) + 24
         G.raw = true
-        G.rrect(e.x - reach, gy + 14, reach, 12, 6, colA({ 255, 70, 60 }, 90 + 120 * u))
+        G.rrect(e.x - reach, gy - 8, reach, 26, 8, colA({ 255, 70, 60 }, 55 + 75 * u), colA({ 255, 90, 80 }, 180 + 70 * u), 2)
+        G.rrect(e.x - reach * u, gy + 10, reach * u, 8, 4, colA({ 255, 80, 70 }, 220))
         G.raw = false
     end
     local es = { color = e.def.color, hat = e.def.hat, weapon = e.def.weapon, scale = e.def.scale }
@@ -1086,6 +1126,15 @@ function Fight.Draw()
         drawFighter(p.x - p.dodgeDir * 92, gy, 1, gp, PLAYER_STYLE)
     end
     drawFighter(p.x, gy, 1, playerPose(p), PLAYER_STYLE)
+
+    -- 绝 · 一线天 横贯剑光
+    if F.ultBeamT and F.ultBeamT > 0 then
+        local k = F.ultBeamT / 0.42
+        G.raw = true
+        G.line(16, gy - 112, W - 16, gy - 112, colA({ 255, 232, 130 }, 240 * k), 14 * k)
+        G.line(16, gy - 112, W - 16, gy - 112, colA({ 255, 255, 245 }, 255 * k), 5 * k)
+        G.raw = false
+    end
 
     -- 头顶的招式提示
     if e.state == "windup" and e.move then
@@ -1169,7 +1218,7 @@ function Fight.Draw()
         G.text(e.def.name, W / 2, H * 0.24 + 60, 68, G.rgba(255, 236, 190, 255 * a))
     end
     if F.hint and F.phase == "fight" and F.stage == 1 then
-        local y = gy + 110
+        local y = min(gy + 110, H - G.safeBottom - 410)
         G.rrect(W / 2 - 300, y - 30, 600, 60, 30, nvgRGBA(10, 14, 30, 190), nvgRGBA(255, 214, 130, 120), 1.5)
         G.text("头顶亮「挡」就按住挡，卡准就是弹反；亮「闪」必须闪开", W / 2, y, 21, nvgRGBA(255, 240, 210, 255))
     end
@@ -1182,10 +1231,14 @@ function Fight.Draw()
         drawPick()
     elseif F.paused then
         G.dim(185)
-        G.text("暂停", W / 2, H * 0.5 - 200, 60, nvgRGBA(255, 236, 190, 255))
+        G.text("暂停", W / 2, H * 0.5 - 240, 60, nvgRGBA(255, 236, 190, 255))
         local w2 = min(W - 160, 420)
-        if G.button("继续", W / 2 - w2 / 2, H * 0.5 - 110, w2, 84) then action = "resume" end
-        if G.button("返回主菜单", W / 2 - w2 / 2, H * 0.5, w2, 84, { ghost = true, color = { 170, 190, 240 } }) then action = "menu" end
+        local x, y = W / 2 - w2 / 2, H * 0.5 - 160
+        if G.button("继续", x, y, w2, 84) then action = "resume" end
+        if G.button("重新开始", x, y + 104, w2, 84, { ghost = true, color = { 170, 190, 240 } }) then action = "retry" end
+        if G.button("返回主菜单", x, y + 208, w2, 84, { ghost = true, color = { 170, 190, 240 } }) then action = "menu" end
+        if G.button("音效：" .. (Save.data.sound and "开" or "关"), x, y + 324, w2 / 2 - 10, 70, { ghost = true, size = 24, color = { 200, 255, 160 } }) then action = "sound" end
+        if G.button("音乐：" .. (Save.data.music and "开" or "关"), x + w2 / 2 + 10, y + 324, w2 / 2 - 10, 70, { ghost = true, size = 24, color = { 200, 255, 160 } }) then action = "music" end
     else
         if G.button("II", W / 2 - 30, top + 160, 60, 50, { ghost = true, size = 22, color = { 200, 212, 245 }, radius = 14 }) then action = "pause" end
     end
@@ -1193,7 +1246,7 @@ function Fight.Draw()
 end
 
 function Fight.SetPaused(v)
-    if F and not F.over then
+    if F and not F.over and F.phase ~= "pick" then
         F.paused = v
         G.minPressTime = G.t
     end
