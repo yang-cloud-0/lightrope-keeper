@@ -12,13 +12,15 @@ Save.data = {
     best = { campaign = 0, endless = 0, daily = 0, walk = 0, beacon = 0, fight = 0 },
     bestWave = { campaign = 0, endless = 0, daily = 0, walk = 0, beacon = 0, fight = 0 },
     theme = "rain",
+    rankPts = 0,           -- 守夜段位分
+    speed = 1,             -- 上次使用的对局倍速
     dailyDate = "",
     wins = 0,
     runs = 0,
     tutorialDone = false,
     sound = true,
     music = true,
-    stats = { kills = 0, rounds = 0, dailyRuns = 0, bossKills = 0, bestCombo = 0, noHitWins = 0, revives = 0 },
+    stats = { kills = 0, rounds = 0, dailyRuns = 0, bossKills = 0, bestCombo = 0, noHitWins = 0, revives = 0, elites = 0, bestRes = 0, twinPairs = 0 },
     goals = {},
 }
 

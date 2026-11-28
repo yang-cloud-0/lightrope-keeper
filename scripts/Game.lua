@@ -29,6 +29,7 @@ local function rnd(a, b) return a + (b - a) * S.rng() end
 local function rndInt(a, b) return a + floor(S.rng() * (b - a + 1) * 0.999999) end
 
 local function lv(id) return S.up[id] or 0 end
+local function res(id) return S.res[id] == true end
 
 local function segIntersect(ax, ay, bx, by, cx, cy, dx, dy)
     local rx, ry = bx - ax, by - ay
@@ -122,6 +123,7 @@ local function recalc()
     if S.mods.frail then st.choices = st.choices + 1 end
     st.toughCd = ({ 8, 5, 3 })[lv("tough")] or 0
     st.pulseCd = ({ 9, 7, 5 })[lv("pulse")] or 0
+    if S.res and S.res.bastion and st.pulseCd > 0 then st.pulseCd = st.pulseCd * 0.7 end   -- 共鸣·坚城
 end
 
 -- ---------------------------------------------------------------------------
@@ -188,7 +190,8 @@ local function spawnPos()
     return W * 0.5 + cos(a) * rx, H * 0.5 + sin(a) * ry
 end
 
-function Game.SpawnEnemy(etype, x, y)
+--- solo = true 时双生影不再自动生成同伴（复活、测试用）
+function Game.SpawnEnemy(etype, x, y, solo)
     local def = Data.ENEMIES[etype]
     if not x then x, y = spawnPos() end
     local w = S.wave
@@ -211,6 +214,20 @@ function Game.SpawnEnemy(etype, x, y)
         summonT = 5, chargeT = 8, charging = 0, dashT = 0, armor = (etype == "shell"),
     }
     S.enemies[#S.enemies + 1] = e
+    -- 精英：生命翻倍、体型更大，击破奖励翻倍
+    if etype ~= "boss" and etype ~= "mini" and etype ~= "twin" and S.wave >= Data.ELITE_FROM
+        and S.rng() < (S.mode == "campaign" and Data.ELITE_CHANCE_CAMPAIGN or Data.ELITE_CHANCE) then
+        e.elite = true
+        e.hp = e.hp * 2
+        e.maxHp = e.hp
+        e.r = def.r * 1.2
+    end
+    -- 双生影成对出现
+    if etype == "twin" and not solo then
+        local a = S.rng() * pi * 2
+        local m = Game.SpawnEnemy("twin", x + cos(a) * 46, y + sin(a) * 46, true)
+        e.mate, m.mate = m, e
+    end
     if etype == "boss" then
         S.boss = e
         Game.Hint("夜魇降临！反复圈住它，小心冲撞", 5)
@@ -224,6 +241,10 @@ function Game.SpawnEnemy(etype, x, y)
         elseif etype == "phantom" then Game.Hint("隐影隐身时无法被封印，等它现形", 5)
         elseif etype == "bomber" then Game.Hint("爆影被击破会爆炸，把它和别的暗影圈在一起", 5)
         elseif etype == "splitter" then Game.Hint("裂影被击破后会分裂成两只碎影", 4)
+        elseif etype == "healer" then Game.Hint("绿色愈影会给身边暗影回血，先封印它", 4)
+        elseif etype == "leech" then Game.Hint("噬萤影会吞掉萤火，击破后吐出来", 4)
+        elseif etype == "twin" then Game.Hint("双生影要一圈同时封住两只，否则会互相复活", 5)
+        elseif etype == "blink" then Game.Hint("闪影亮起紫光时会向灯笼闪现一段", 4)
         end
     end
     return e
@@ -233,6 +254,15 @@ local function startWave(w)
     S.wave = w
     buildWave(w)
     S.banner = { str = (S.mode == "campaign" and w == #Data.CAMPAIGN_WAVES) and "最终夜 · 夜魇" or ("第 " .. w .. " 波"), t = 0 }
+    -- 本波首次出现的暗影写在横幅副标题里
+    local fresh, mark = {}, {}
+    for _, q in ipairs(S.queue) do
+        if q.type ~= "boss" and not S.seen[q.type] and not mark[q.type] then
+            mark[q.type] = true
+            fresh[#fresh + 1] = Data.ENEMIES[q.type].name
+        end
+    end
+    if #fresh > 0 then S.banner.sub = "新暗影 · " .. table.concat(fresh, "、") end
     Sfx.Play("wave", 0.6)
 end
 
@@ -251,9 +281,10 @@ function Game.Start(mode, opts)
         rope = { pts = {}, len = 0 },
         head = { x = G.W * 0.5, y = G.H * 0.5 + 200, active = false, stun = 0 },
         lantern = { id = lantern.id, def = lantern, hp = 5, maxHp = 5, hitT = 0, pulseT = 0 },
-        up = {}, stats = {}, xp = 0, level = 1, pending = 0, choices = nil,
+        up = {}, res = {}, stats = {}, xp = 0, level = 1, pending = 0, choices = nil,
         score = 0, kills = 0, bestCombo = 0, motesGot = 0, seals_n = 0,
         state = "run", win = false, shake = 0, hint = nil, hintT = 0, banner = nil,
+        revives = {}, elites = 0, twinPairs = 0, tideN = 0,
         toughT = 0, beaconCd = 2.0, lanternGuardT = 0, seen = {}, boss = nil, overT = 0, newBest = false,
         rounds = 0, bossKills = 0, hitsTaken = 0, revived = false, reviveT = 0, newGoals = {}, goalReward = 0,
         tutorial = not Save.data.tutorialDone, firstSeal = false, slowmo = 0,
@@ -268,6 +299,15 @@ function Game.Start(mode, opts)
     recalc()
     if S.tutorial then
         Game.Hint("按住屏幕拖动，用光绳画圈，把暗影圈在里面", 30)
+    elseif #S.modList > 0 then
+        -- 每日一夜：开局提示今日词条及效果
+        local parts = {}
+        for _, id in ipairs(S.modList) do
+            for _, m in ipairs(Data.MODIFIERS) do
+                if m.id == id then parts[#parts + 1] = m.name .. "（" .. m.desc .. "）" end
+            end
+        end
+        Game.Hint("今日词条：" .. table.concat(parts, "；"), 6)
     end
     print("[Game] start mode=" .. mode .. " seed=" .. seed .. " lantern=" .. lantern.id)
 end
@@ -293,11 +333,40 @@ function Game.Kill(e, source)
     e.dead = true
     local def = e.def
     S.kills = S.kills + 1
-    S.score = S.score + floor(def.score * (1 + 0.1 * (S.wave - 1)))
+    local eliteMul = e.elite and 2 or 1
+    S.score = S.score + floor(def.score * (1 + 0.1 * (S.wave - 1)) * eliteMul)
     burst(e.x, e.y, def.color, e.type == "boss" and 60 or 12, e.type == "boss" and 420 or 200, e.type == "boss" and 8 or 4)
     S.rings[#S.rings + 1] = { x = e.x, y = e.y, r0 = e.r * 0.6, r1 = e.r * 2.2, t = 0, life = 0.35, c = def.color }
     Sfx.Play("pop", 0.55, 0.9 + math.random() * 0.3)
-    dropMotes(e.x, e.y, def.motes)
+    dropMotes(e.x, e.y, def.motes * eliteMul)
+    if e.elite then
+        S.elites = S.elites + 1
+        addText(e.x, e.y - e.r - 20, "精英击破！", { 255, 214, 110 }, 26, 0.9)
+    end
+    if e.eaten and e.eaten > 0 then
+        -- 噬萤影吐出吞下的萤火
+        for _ = 1, e.eaten do
+            local a = math.random() * pi * 2
+            local sp = 80 + math.random() * 120
+            S.motes[#S.motes + 1] = { x = e.x, y = e.y, vx = cos(a) * sp, vy = sin(a) * sp, t = 0, got = false, ph = math.random() * 6 }
+        end
+    end
+    if e.type == "twin" then
+        local mate = e.mate
+        if mate and not mate.dead then
+            -- 同伴还活着：2.5 秒后把它复活
+            S.revives[#S.revives + 1] = { t = 2.5, mate = mate, dead = false }
+        else
+            for _, rec in ipairs(S.revives) do
+                if rec.mate == e and not rec.dead then
+                    rec.dead = true
+                    S.twinPairs = S.twinPairs + 1
+                    S.score = S.score + 60
+                    addText(e.x, e.y - 40, "双生同封！+60", { 255, 210, 130 }, 30, 1.1)
+                end
+            end
+        end
+    end
 
     if e.type == "splitter" then
         for i = -1, 1, 2 do
@@ -335,6 +404,7 @@ function Game.Kill(e, source)
                 end
             end
             S.queue = {}
+            S.revives = {}
         end
     end
 
@@ -351,6 +421,10 @@ function Game.Kill(e, source)
                 end
             end
         end
+        if res("wild") then
+            -- 共鸣·燎原：击破处留下余烬火场
+            S.fields[#S.fields + 1] = { x = e.x, y = e.y, r = 70, t = 0, life = 1.5, dps = max(1, lv("burn")) }
+        end
     end
 end
 
@@ -365,10 +439,36 @@ dropMotes = function(x, y, n)
     end
 end
 
+--- 共鸣·萤潮：以灯笼为中心的震波
+local function tideWave()
+    local R = 230
+    S.rings[#S.rings + 1] = { x = S.cx, y = S.cy, r0 = 40, r1 = R, t = 0, life = 0.55, c = { 200, 255, 140 }, fill = true }
+    addText(S.cx, S.cy - 110, "萤潮！", { 200, 255, 140 }, 30, 1.0)
+    Sfx.Play("zap", 0.5, 0.8)
+    for i = 1, #S.enemies do
+        local o = S.enemies[i]
+        if not o.dead and not o.hidden then
+            local dx, dy = o.x - S.cx, o.y - S.cy
+            local d = max(1, sqrt(dx * dx + dy * dy))
+            if d < R + o.r then
+                o.kx, o.ky = o.kx + dx / d * 300, o.ky + dy / d * 300
+                Game.Damage(o, 1, "tide")
+            end
+        end
+    end
+end
+
 local function gainMote(m)
     m.dead = true
     S.xp = S.xp + 1
     S.motesGot = S.motesGot + 1
+    if res("tide") then
+        S.tideN = S.tideN + 1
+        if S.tideN >= 25 then
+            S.tideN = 0
+            tideWave()
+        end
+    end
     Sfx.Play("mote", 0.35, 1 + min(0.6, S.xp * 0.03))
     local need = 4 + S.level * 3
     if S.xp >= need then
@@ -438,6 +538,12 @@ function Game.Revive()
     shake(12)
 end
 
+--- 窗口焦点变化：失焦时冻结续灯倒计时
+function Game.SetFocus(focus)
+    if not S then return end
+    S.reviveFrozen = not focus
+end
+
 function Game.DeclineRevive()
     if S.state ~= "revive" then return end
     Game.Finish(false)
@@ -481,7 +587,10 @@ function Game.Seal(poly, scale, isEcho)
     local tight = G.clamp((175 - eqR) / 150, 0, 1)
     local mult = 1 + tight * (st.maxMult - 1)
     local isRound = roundness >= 0.8
-    if isRound then mult = mult * st.roundBonus end
+    if isRound then
+        mult = mult * st.roundBonus
+        if res("moon") then mult = mult * 1.2 end   -- 共鸣·满月
+    end
     local isCrit = (not isEcho) and st.crit > 0 and math.random() < st.crit
     if isCrit then mult = mult * 2 end
     local dmg = st.power * mult * (scale or 1)
@@ -496,7 +605,7 @@ function Game.Seal(poly, scale, isEcho)
         end
     end
     for _, e in ipairs(hits) do
-        if e.armor and tight < 0.5 then
+        if e.armor and tight < 0.5 and not (isRound and res("moon")) then
             addText(e.x, e.y - e.r - 16, "圈太大！", { 170, 210, 255 }, 24)
             e.flash = 0.1
             Sfx.Play("clink", 0.6)
@@ -612,7 +721,7 @@ function Game.Seal(poly, scale, isEcho)
             local cdmg = 0.5 + 0.5 * cl
             for _, e in ipairs(hits) do
                 local from = e
-                local jumps = (cl >= 3) and 2 or 1
+                local jumps = ((cl >= 3) and 2 or 1) + (res("volt") and 1 or 0)   -- 共鸣·迅雷
                 local used = {}
                 for _ = 1, jumps do
                     local best, bd = nil, 340 * 340
@@ -627,7 +736,13 @@ function Game.Seal(poly, scale, isEcho)
                     if not best then break end
                     used[best] = true
                     S.bolts[#S.bolts + 1] = { x1 = from.x, y1 = from.y, x2 = best.x, y2 = best.y, t = 0, life = 0.25, seed = math.random() * 100 }
-                    Game.Damage(best, cdmg, "chain")
+                    local bd2 = cdmg
+                    if res("storm") then
+                        -- 共鸣·冰雷：对已减速目标伤害 ×1.5，并使其减速
+                        if best.slowT > 0 then bd2 = cdmg * 1.5 end
+                        best.slowT = max(best.slowT, 2)
+                    end
+                    Game.Damage(best, bd2, "chain")
                     Sfx.Play("zap", 0.4)
                     from = best
                 end
@@ -822,11 +937,66 @@ local function updateEnemy(e, dt)
     elseif etype == "phantom" then
         e.phase = (e.phase + dt) % 3.8
         e.hidden = e.phase > 2.3
+    elseif etype == "healer" then
+        -- 愈影：每 3 秒为 150 范围内受伤的暗影回复 1 点生命
+        e.healT = (e.healT or 3) - dt
+        if e.healT <= 0 then
+            e.healT = 3
+            for i = 1, #S.enemies do
+                local o = S.enemies[i]
+                if o ~= e and not o.dead and o.hp < o.maxHp then
+                    local hx, hy = o.x - e.x, o.y - e.y
+                    if hx * hx + hy * hy < 150 * 150 then
+                        o.hp = min(o.maxHp, o.hp + 1)
+                        addText(o.x, o.y - o.r - 12, "+1", { 120, 255, 170 }, 20, 0.6)
+                    end
+                end
+            end
+            S.rings[#S.rings + 1] = { x = e.x, y = e.y, r0 = e.r, r1 = 150, t = 0, life = 0.5, c = { 120, 255, 170 } }
+        end
+    elseif etype == "leech" then
+        -- 噬萤影：吞掉身边未被拾取的萤火，体型与速度随之增长
+        local reach = e.r + 10
+        for _, m in ipairs(S.motes) do
+            if not m.dead and not m.got then
+                local mx, my = m.x - e.x, m.y - e.y
+                if mx * mx + my * my < reach * reach then
+                    m.dead = true
+                    e.eaten = (e.eaten or 0) + 1
+                    e.r = min(e.def.r * 1.8, e.r + 1.5)
+                    e.speed = min(e.def.speed * 1.6, e.speed * 1.04)
+                end
+            end
+        end
+    elseif etype == "blink" then
+        -- 闪影：每 2.6 秒向灯笼闪现，闪现前 0.6 秒亮起预兆
+        e.blinkT = (e.blinkT or 2.6) - dt
+        e.blinkWarn = e.blinkT < 0.6
+        if e.blinkT <= 0 then
+            e.blinkT = 2.6
+            local jump = min(130, dist - 120)
+            if jump > 0 then
+                burst(e.x, e.y, e.def.color, 6, 140, 3)
+                e.x, e.y = e.x + ux * jump, e.y + uy * jump
+                S.rings[#S.rings + 1] = { x = e.x, y = e.y, r0 = 6, r1 = e.r + 26, t = 0, life = 0.3, c = e.def.color }
+            end
+        end
     elseif etype == "boss" then
+        -- 二阶段：血量过半进入暴怒，召唤与冲撞更频繁
+        if not e.enraged and e.hp <= e.maxHp * 0.5 then
+            e.enraged = true
+            e.summonT = min(e.summonT, 1.5)
+            e.chargeT = min(e.chargeT, 3)
+            S.banner = { str = "夜魇 · 狂", t = 0 }
+            Game.Hint("夜魇暴怒：召唤更多随从，冲撞更频繁", 4)
+            S.rings[#S.rings + 1] = { x = e.x, y = e.y, r0 = e.r, r1 = e.r + 160, t = 0, life = 0.7, c = { 255, 60, 90 }, fill = true }
+            Sfx.Play("wave", 0.9, 0.5)
+            shake(16)
+        end
         e.summonT = e.summonT - dt
         if e.summonT <= 0 then
-            e.summonT = 7
-            for i = 1, 3 do
+            e.summonT = e.enraged and 5 or 7
+            for i = 1, (e.enraged and 4 or 3) do
                 local a = S.rng() * pi * 2
                 local m = Game.SpawnEnemy(S.rng() < 0.3 and "dart" or "wisp", e.x + cos(a) * 90, e.y + sin(a) * 90)
                 m.born = 0
@@ -846,8 +1016,8 @@ local function updateEnemy(e, dt)
         else
             e.chargeT = e.chargeT - dt
             if e.chargeT <= 0 then
-                e.chargeT = 9
-                e.charging = 1.3
+                e.chargeT = e.enraged and 6 or 9
+                e.charging = e.enraged and 1.0 or 1.3
             end
         end
     end
@@ -867,7 +1037,8 @@ local function updateEnemy(e, dt)
     if sl > 0 and not e.hidden and #S.rope.pts >= 2 then
         local d = ropeDist(e.x, e.y)
         if d < e.r + 5 then
-            e.searAcc = e.searAcc + dt * sl
+            if res("arc") then e.slowT = max(e.slowT, 0.5) end   -- 共鸣·长虹
+            e.searAcc = e.searAcc + dt * sl * (res("arc") and 2 or 1)
             if e.searAcc >= 0.5 then
                 e.searAcc = e.searAcc - 0.5
                 burst(e.x, e.y, { 255, 160, 110 }, 3, 120, 3)
@@ -955,7 +1126,8 @@ function Game.Update(rawDt, ptr)
         return
     end
     if S.state == "revive" then
-        S.reviveT = S.reviveT - rawDt
+        -- 窗口失去焦点期间冻结续灯倒计时，回到游戏后继续计时
+        if not S.reviveFrozen then S.reviveT = S.reviveT - rawDt end
         updateFx(rawDt)
         if S.reviveT <= 0 then Game.Finish(false) end
         return
@@ -963,6 +1135,8 @@ function Game.Update(rawDt, ptr)
     if S.state == "levelup" then
         S.choiceT = (S.choiceT or 0) + rawDt
         updateFx(rawDt)
+        -- AI 代守时自动选卡（给玩家 0.8 秒看清选项）
+        if S.ai and S.choiceT > 0.8 and S.choices then Game.PickUpgrade(Game.AIChoose(S.choices)) end
         return
     end
     if S.state ~= "run" then return end
@@ -1027,6 +1201,25 @@ function Game.Update(rawDt, ptr)
     end
     sweep(enemies)
 
+    -- 双生复苏
+    for _, rec in ipairs(S.revives) do
+        if not rec.dead then
+            rec.t = rec.t - dt
+            if rec.mate.dead then
+                rec.dead = true
+            elseif rec.t <= 0 then
+                rec.dead = true
+                local m = rec.mate
+                local n = Game.SpawnEnemy("twin", m.x + 40, m.y, true)
+                n.born = 0.4
+                n.mate, m.mate = m, n
+                S.rings[#S.rings + 1] = { x = n.x, y = n.y, r0 = 8, r1 = 60, t = 0, life = 0.4, c = { 255, 200, 120 } }
+                addText(n.x, n.y - 36, "双生复苏！", { 255, 200, 120 }, 24, 0.9)
+            end
+        end
+    end
+    sweep(S.revives)
+
     -- 余烬区域
     for _, f in ipairs(S.fields) do
         f.t = f.t + dt
@@ -1073,7 +1266,7 @@ function Game.Update(rawDt, ptr)
                         d = max(1, d)
                         local k = e.type == "boss" and 150 or 420
                         e.kx, e.ky = dx / d * k, dy / d * k
-                        if not e.hidden then Game.Damage(e, 1, "pulse") end
+                        if not e.hidden then Game.Damage(e, res("bastion") and 2 or 1, "pulse") end
                     end
                 end
             end
@@ -1118,17 +1311,21 @@ function Game.Update(rawDt, ptr)
     updateFx(dt)
 
     -- 波次结束判定
-    if S.interT <= 0 and S.wave > 0 and #S.queue == 0 and #enemies == 0 then
+    if S.interT <= 0 and S.wave > 0 and #S.queue == 0 and #enemies == 0 and #S.revives == 0 then
         local w = S.wave
         S.score = S.score + 50 * w
         addText(S.cx, S.cy - 150, "第 " .. w .. " 波守住了！+" .. (50 * w), { 190, 255, 200 }, 30, 1.6)
+        -- 回春与守夜小歇可在同一波叠加生效，均不超过灯火上限
         local ml = lv("mend")
+        local healY = S.cy - 100
         if ml > 0 and w % (4 - ml) == 0 and S.lantern.hp < S.lantern.maxHp then
             S.lantern.hp = S.lantern.hp + 1
-            addText(S.cx, S.cy - 100, "回春 +1", { 150, 255, 170 }, 28, 1.4)
-        elseif S.mode == "campaign" and (w == 4 or w == 8) and S.lantern.hp < S.lantern.maxHp then
+            addText(S.cx, healY, "回春 +1", { 150, 255, 170 }, 28, 1.4)
+            healY = healY + 40
+        end
+        if S.mode == "campaign" and (w == 4 or w == 8) and S.lantern.hp < S.lantern.maxHp then
             S.lantern.hp = S.lantern.hp + 1
-            addText(S.cx, S.cy - 100, "守夜小歇 +1", { 255, 224, 150 }, 28, 1.4)
+            addText(S.cx, healY, "守夜小歇 +1", { 255, 224, 150 }, 28, 1.4)
         end
         if S.tutorial and w >= 2 then
             S.tutorial = false
@@ -1184,12 +1381,41 @@ function Game.OpenLevelUp()
     Sfx.Play("level", 0.8)
 end
 
+--- 返回选择 u 后会新激活的共鸣（没有则返回 nil）
+function Game.WouldResonate(u)
+    local need = Data.RESONANCE_LEVEL
+    for _, r in ipairs(Data.RESONANCES) do
+        if not res(r.id) then
+            local a, b = r.need[1], r.need[2]
+            if u.id == a or u.id == b then
+                local other = (u.id == a) and b or a
+                if lv(u.id) + 1 >= need and lv(other) >= need then return r end
+            end
+        end
+    end
+    return nil
+end
+
+local function checkResonance()
+    local need = Data.RESONANCE_LEVEL
+    for _, r in ipairs(Data.RESONANCES) do
+        if not res(r.id) and lv(r.need[1]) >= need and lv(r.need[2]) >= need then
+            S.res[r.id] = true
+            addText(S.cx, S.cy - 170, "共鸣 · " .. r.name .. "！", r.color, 38, 1.6)
+            Game.Hint("祝福共鸣「" .. r.name .. "」：" .. r.desc, 5)
+            S.rings[#S.rings + 1] = { x = S.cx, y = S.cy, r0 = 50, r1 = 230, t = 0, life = 0.6, c = r.color }
+            Sfx.Play("level", 0.9, 1.2)
+        end
+    end
+end
+
 function Game.PickUpgrade(u)
     S.up[u.id] = lv(u.id) + 1
     if u.id == "wick" then
         S.lantern.maxHp = S.lantern.maxHp + 1
         S.lantern.hp = min(S.lantern.maxHp, S.lantern.hp + 1)
     end
+    checkResonance()
     recalc()
     S.pending = S.pending - 1
     S.choices = nil
@@ -1228,12 +1454,14 @@ function Game.Finish(win)
     end
     local d = Save.data
     local mode = S.mode
-    -- 萤晶：收集到的萤火 + 波次奖励
+    -- 萤晶：收集到的萤火 + 波次奖励；使用过 AI 代守的对局萤晶只得四成
     S.crystals = floor(S.motesGot * 0.3) + S.wave * 2 + (win and 30 or 0)
+    if S.aiUsed then S.crystals = floor(S.crystals * Data.AI_REWARD) end
     d.crystals = d.crystals + S.crystals
     d.lifetime = d.lifetime + S.crystals
     d.runs = d.runs + 1
-    if win then d.wins = d.wins + 1 end
+    local fair = not S.aiUsed      -- 亲手守完的对局才计入纪录、段位与排行榜
+    if win and fair then d.wins = d.wins + 1 end
     if mode == "daily" then
         local today = os.date("%Y%m%d")
         if d.dailyDate ~= today then
@@ -1242,12 +1470,25 @@ function Game.Finish(win)
             d.bestWave.daily = 0
         end
     end
-    if S.score > (d.best[mode] or 0) then
+    if fair and S.score > (d.best[mode] or 0) then
         d.best[mode] = S.score
         S.newBest = true
     end
     local reached = win and S.wave or max(0, S.wave - 1)
-    if reached > (d.bestWave[mode] or 0) then d.bestWave[mode] = reached end
+    if fair and reached > (d.bestWave[mode] or 0) then d.bestWave[mode] = reached end
+    -- 本局评级：守夜看是否天亮与是否掉灯火，其余模式看守过的波数
+    if mode == "campaign" then
+        S.grade = (win and S.hitsTaken == 0) and "S" or (win and "A" or (reached >= 8 and "B" or "C"))
+    else
+        S.grade = reached >= 20 and "S" or (reached >= 12 and "A" or (reached >= 6 and "B" or "C"))
+    end
+    -- 守夜段位：按评级加段位分，每日一夜 ×1.5
+    S.rankGain = 0
+    if fair then
+        S.rankGain = floor(Data.RANK_GAIN[S.grade] * (mode == "daily" and 1.5 or 1))
+        S.rankBefore = d.rankPts or 0
+        d.rankPts = S.rankBefore + S.rankGain
+    end
     d.tutorialDone = true
     -- 守夜手记
     local stt = d.stats
@@ -1255,13 +1496,145 @@ function Game.Finish(win)
     stt.rounds = stt.rounds + S.rounds
     stt.bossKills = stt.bossKills + S.bossKills
     if S.bestCombo > stt.bestCombo then stt.bestCombo = S.bestCombo end
+    stt.elites = (stt.elites or 0) + S.elites
+    stt.twinPairs = (stt.twinPairs or 0) + S.twinPairs
+    local nres = 0
+    for _ in pairs(S.res) do nres = nres + 1 end
+    S.resCount = nres
+    if nres > (stt.bestRes or 0) then stt.bestRes = nres end
     if mode == "daily" then stt.dailyRuns = stt.dailyRuns + 1 end
-    if win and mode == "campaign" and S.hitsTaken == 0 then stt.noHitWins = stt.noHitWins + 1 end
+    if fair and win and mode == "campaign" and S.hitsTaken == 0 then stt.noHitWins = stt.noHitWins + 1 end
     S.newGoals, S.goalReward = Goals.Check()
     Save.Flush()
-    if mode == "endless" then Save.SubmitScore("lr_endless_best", S.score) end
-    if mode == "campaign" then Save.SubmitScore("lr_campaign_best", S.score) end
-    print(string.format("[Game] finish win=%s score=%d wave=%d kills=%d", tostring(win), S.score, S.wave, S.kills))
+    if fair then
+        if mode == "endless" then Save.SubmitScore("lr_endless_best", S.score) end
+        if mode == "campaign" then Save.SubmitScore("lr_campaign_best", S.score) end
+    end
+    print(string.format("[Game] finish win=%s score=%d wave=%d kills=%d ai=%s", tostring(win), S.score, S.wave, S.kills, tostring(S.aiUsed == true)))
+end
+
+-- ---------------------------------------------------------------------------
+-- 对局倍速与 AI 代守
+-- ---------------------------------------------------------------------------
+Game.speed = 1
+
+--- 在 1 → 1.5 → 2 倍之间切换，返回新的倍速
+function Game.CycleSpeed()
+    local list = Data.SPEEDS
+    local idx = 1
+    for i, v in ipairs(list) do
+        if v == Game.speed then idx = i end
+    end
+    Game.speed = list[idx % #list + 1]
+    return Game.speed
+end
+
+function Game.SetAI(on)
+    if not S then return end
+    S.ai = on and true or false
+    S.aiState = nil
+    if S.ai then
+        S.aiUsed = true
+        Game.Hint("AI 代守中：萤晶只得四成，不计入纪录、段位与排行榜", 4)
+    end
+    clearRope()
+    S.head.active = false
+end
+
+function Game.AIOn() return S ~= nil and S.ai == true end
+
+-- AI 选卡偏好：先选能触发共鸣的，再按此顺序
+local AI_PICK = { "power", "focus", "round", "chain", "wick", "rope", "crit", "echo", "frost", "burn", "nova", "pulse", "swift", "magnet", "greed", "mend", "tough", "sear" }
+
+local function aiChoose(choices)
+    for _, u in ipairs(choices) do
+        if Game.WouldResonate(u) then return u end
+    end
+    for _, id in ipairs(AI_PICK) do
+        for _, u in ipairs(choices) do
+            if u.id == id then return u end
+        end
+    end
+    return choices[1]
+end
+Game.AIChoose = aiChoose
+
+--- AI 代守：返回本帧的虚拟指针 {x, y, down}。
+--- 做法：挑一个最危险的目标（离灯笼近、身边扎堆、剪影优先），绕它画一个闭合小圈，圈完松手再挑下一个。
+function Game.AIPointer(dt)
+    local A = S.aiState
+    if not A then
+        A = { phase = "pick", t = 0, x = S.cx, y = S.cy }
+        S.aiState = A
+    end
+    local W, H = G.W, G.H
+    if A.phase == "lift" then
+        A.t = A.t - dt
+        if A.t <= 0 then A.phase = "pick" end
+        return { x = A.x, y = A.y, down = false }
+    end
+    if A.phase == "pick" then
+        local best, bestScore = nil, -1e18
+        for _, e in ipairs(S.enemies) do
+            if not e.dead and not e.hidden and e.born >= 0.5 then
+                local dx, dy = e.x - S.cx, e.y - S.cy
+                local score = -sqrt(dx * dx + dy * dy)
+                for _, o in ipairs(S.enemies) do
+                    if o ~= e and not o.dead and not o.hidden then
+                        local ox, oy = o.x - e.x, o.y - e.y
+                        if ox * ox + oy * oy < 100 * 100 then score = score + 70 end
+                    end
+                end
+                if e.type == "cutter" then score = score + 160 end
+                if e.type == "healer" then score = score + 90 end
+                if e.elite then score = score + 40 end
+                -- 只挑整圈都画得进屏幕的目标（贴边的圈会被压扁，闭合不了）
+                local m = G.clamp(e.r * 1.3 + 34, 52, 125) + 20
+                if e.x > m and e.x < W - m and e.y > m + G.safeTop and e.y < H - m - G.safeBottom and score > bestScore then
+                    best, bestScore = e, score
+                end
+            end
+        end
+        local tx, ty, R
+        if best then
+            tx, ty = best.x, best.y
+            R = best.armor and 52 or G.clamp(best.r * 1.3 + 34, 52, 125)
+            if best.type == "twin" and best.mate and not best.mate.dead then
+                -- 双生影：以两只的中点为圆心，一圈套住两只
+                tx, ty = (best.x + best.mate.x) * 0.5, (best.y + best.mate.y) * 0.5
+                local mx, my = best.x - best.mate.x, best.y - best.mate.y
+                R = G.clamp(sqrt(mx * mx + my * my) * 0.5 + 40, 60, 130)
+            end
+        elseif S.mode == "beacon" and S.beacons and #S.beacons > 0 then
+            tx, ty, R = S.beacons[1].x, S.beacons[1].y, 60
+        else
+            return { x = A.x, y = A.y, down = false }
+        end
+        if best then
+            -- 提前量：圆心放在目标约 0.3 秒后的位置
+            tx, ty = tx + (best.vx or 0) * 0.3, ty + (best.vy or 0) * 0.3
+        end
+        A.target, A.tx, A.ty, A.R = best, tx, ty, R
+        A.ang = S.rng() * pi * 2
+        A.swept = 0
+        A.phase = "draw"
+        A.x = G.clamp(tx + cos(A.ang) * R, 16, W - 16)
+        A.y = G.clamp(ty + sin(A.ang) * R, 16, H - 16)
+        return { x = A.x, y = A.y, down = true }
+    end
+    -- draw：圆心在选定时就固定（已按目标速度提前量修正），按约 1000 像素/秒画圈；
+    -- 圆心若跟着目标走，整圈会变成螺旋线，首尾可能交叉不上
+    local tg = A.target
+    local w = min(14, 1000 / A.R)
+    A.ang = A.ang + w * dt
+    A.swept = A.swept + w * dt
+    A.x = G.clamp(A.tx + cos(A.ang) * A.R, 16, W - 16)
+    A.y = G.clamp(A.ty + sin(A.ang) * A.R, 16, H - 16)
+    if A.swept > pi * 2 + 0.7 or (tg and tg.dead and A.swept > pi) then
+        A.phase, A.t = "lift", 0.08
+        return { x = A.x, y = A.y, down = false }
+    end
+    return { x = A.x, y = A.y, down = true }
 end
 
 function Game.RopeDist(x, y) return ropeDist(x, y) end

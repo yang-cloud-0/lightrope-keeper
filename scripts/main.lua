@@ -136,6 +136,9 @@ function Start()
     -- Launch into rain menu on fresh save; remember user's chosen theme across sessions.
     Theme.Set((LR_TEST and LR_TEST.theme) or Save.data.theme or "rain")
     Sfx.SetTrack(Theme.cur.music)
+    for _, v in ipairs(Data.SPEEDS) do
+        if v == Save.data.speed then Game.speed = v end
+    end
 
     input.mouseVisible = true
 
@@ -171,6 +174,7 @@ end
 function HandleInputFocus(eventType, eventData)
     local focus = eventData:GetBool("Focus")
     if LR_TEST then return end
+    if screen_ == "game" then Game.SetFocus(focus) end
     if not focus and screen_ == "game" then Game.SetPaused(true) end
     if not focus and screen_ == "fight" then Fight.SetPaused(true) end
 end
@@ -270,15 +274,28 @@ function HandleUpdate(eventType, eventData)
             end
             return
         end
-        -- 从暂停键上按下的手指不画绳
+        -- 从右上角 AI / 倍速 / 暂停键上按下的手指不画绳
         if p.pressed then
-            ignorePress_ = G.inRect(p.x, p.y, G.W - 96, 10 + G.safeTop, 96, 84) or p.pressTime < G.minPressTime
+            ignorePress_ = G.inRect(p.x, p.y, G.W - 236, 10 + G.safeTop, 236, 84) or p.pressTime < G.minPressTime
         end
         local gp = p
         if ignorePress_ or p.pressTime < G.minPressTime then
             gp = { x = p.x, y = p.y, down = false }
         end
-        Game.Update(dt, gp)
+        if Game.S.state == "run" then
+            -- 倍速：把一帧拆成若干小步推进；AI 代守时由 AI 提供虚拟指针
+            local spd = Game.speed
+            local n = spd > 1 and 2 or 1
+            local sdt = dt * spd / n
+            for _ = 1, n do
+                local ip = gp
+                if Game.AIOn() then ip = Game.AIPointer(sdt) end
+                Game.Update(sdt, ip)
+                if Game.S.state ~= "run" then break end
+            end
+        else
+            Game.Update(dt, gp)
+        end
     end
 end
 
@@ -324,6 +341,13 @@ local function DrawMenu()
     local midY = top + usableH * 0.5
     GameDraw.Background(cx, midY - 255)
     DrawCrystals()
+    -- 守夜段位：点击查看段位与排行榜
+    local tier = Goals.RankInfo()
+    if G.button("段位 · " .. tier.name, 208, 34 + top, 150, 52, { ghost = true, size = 20, color = tier.color }) then
+        Sfx.Play("tok")
+        LoadRank(RankTab())
+        SetScreen("rank")
+    end
 
     -- 音效/音乐开关
     if G.button(Save.data.sound and "音效 开" or "音效 关", W - 250, 34 + top, 106, 52, { ghost = true, size = 20, color = { 200, 212, 245 } }) then
@@ -545,41 +569,72 @@ local function DrawLanterns()
     end
 end
 
-local HELP_ORDER = { "wisp", "dart", "brute", "splitter", "cutter", "shell", "bomber", "phantom", "boss" }
+local HELP_ORDER = { "wisp", "dart", "brute", "splitter", "mini", "cutter", "shell", "bomber", "phantom", "healer", "leech", "twin", "blink", "boss" }
+local HELP_PER_PAGE = 7
+local helpPage_ = 1
 
+--- 图鉴：前几页是暗影，最后一页是祝福共鸣
 local function DrawHelp()
     local W, H = G.W, G.H
     local cx = W / 2
     local top = G.safeTop
     GameDraw.Background(cx, H * 0.5)
     G.dim(140)
-    G.text("暗影图鉴", cx, 84 + top, 50, nvgRGBA(255, 236, 190, 255))
+    local enemyPages = math.ceil(#HELP_ORDER / HELP_PER_PAGE)
+    local totalPages = enemyPages + 1
+    helpPage_ = G.clamp(helpPage_, 1, totalPages)
     local cw = min(W - 60, 640)
     local x = cx - cw / 2
-    G.textBox("按住拖动画出光绳，首尾交叉成圈即可封印圈内的暗影。圈越小、越圆，伤害越高；松手光绳消散。", x, 122 + top, cw, 21, nvgRGBA(205, 215, 240, 255), "ct")
     local y0 = 204 + top
-    local availH = H - G.safeBottom - 104 - y0
-    local rowH = min(92, floor(availH / #HELP_ORDER))
-    for i, id in ipairs(HELP_ORDER) do
-        local def = Data.ENEMIES[id]
-        local y = y0 + (i - 1) * rowH
-        G.rrect(x, y, cw, rowH - 8, 18, nvgRGBA(18, 24, 48, 220), G.col(def.color, 90), 1.5)
-        local r = min(def.r, 27)
-        local e = {
-            type = id, def = def, x = x + 52, y = y + (rowH - 8) / 2, r = r, hp = 1, maxHp = 1, t = G.t + i,
-            born = 1, flash = 0, slowT = 0, dizzy = 0, hidden = false, armor = (id == "shell"),
-            vx = -40, vy = 0, charging = 0, dead = false,
-        }
-        if id == "phantom" then e.hidden = (G.t % 3.8) > 2.3 end
-        GameDraw.Enemy(e)
-        G.text(def.name, x + 104, y + 24, 26, G.col(def.color, 255), "l")
-        G.text("生命 " .. def.hp, x + cw - 20, y + 24, 19, nvgRGBA(175, 192, 225, 220), "r", false)
-        G.textBox(Data.ENEMY_TIPS[id], x + 104, y + 42, cw - 126, 20, nvgRGBA(205, 215, 240, 255), "lt")
+    local rowH = 104
+    if helpPage_ <= enemyPages then
+        G.text("暗影图鉴", cx, 84 + top, 50, nvgRGBA(255, 236, 190, 255))
+        G.textBox("按住拖动画出光绳，首尾交叉成圈即可封印圈内的暗影。圈越小、越圆，伤害越高；松手光绳消散。", x, 122 + top, cw, 21, nvgRGBA(205, 215, 240, 255), "ct")
+        local startIdx = (helpPage_ - 1) * HELP_PER_PAGE + 1
+        for i = startIdx, min(#HELP_ORDER, startIdx + HELP_PER_PAGE - 1) do
+            local id = HELP_ORDER[i]
+            local def = Data.ENEMIES[id]
+            local y = y0 + (i - startIdx) * rowH
+            G.rrect(x, y, cw, rowH - 10, 18, nvgRGBA(18, 24, 48, 220), G.col(def.color, 90), 1.5)
+            local e = {
+                type = id, def = def, x = x + 52, y = y + (rowH - 10) / 2, r = min(def.r, 27), hp = 1, maxHp = 1, t = G.t + i,
+                born = 1, flash = 0, slowT = 0, dizzy = 0, hidden = false, armor = (id == "shell"),
+                vx = -40, vy = 0, charging = 0, dead = false,
+            }
+            if id == "phantom" then e.hidden = (G.t % 3.8) > 2.3 end
+            if id == "blink" then e.blinkWarn = (G.t % 2.6) > 2.0 end
+            GameDraw.Enemy(e)
+            G.text(def.name, x + 104, y + 26, 26, G.col(def.color, 255), "l")
+            G.text("生命 " .. def.hp, x + cw - 20, y + 26, 19, nvgRGBA(175, 192, 225, 220), "r", false)
+            G.textBox(Data.ENEMY_TIPS[id], x + 104, y + 46, cw - 126, 20, nvgRGBA(205, 215, 240, 255), "lt")
+        end
+    else
+        G.text("祝福共鸣", cx, 84 + top, 50, nvgRGBA(255, 236, 190, 255))
+        G.textBox("局内两项相关祝福都升到 Lv." .. Data.RESONANCE_LEVEL .. " 时自动激活组合效果，本局有效。选卡时会提示哪张卡能触发共鸣。", x, 122 + top, cw, 21, nvgRGBA(205, 215, 240, 255), "ct")
+        for i, r in ipairs(Data.RESONANCES) do
+            local y = y0 + (i - 1) * rowH
+            G.rrect(x, y, cw, rowH - 10, 18, nvgRGBA(18, 24, 48, 220), G.col(r.color, 110), 1.5)
+            G.glow(x + 52, y + (rowH - 10) / 2, 34, r.color, 90)
+            G.text(r.name, x + 52, y + (rowH - 10) / 2, 28, G.col(r.color, 255), "c")
+            local a = Data.UPGRADE_BY_ID[r.need[1]].name
+            local b = Data.UPGRADE_BY_ID[r.need[2]].name
+            G.text(a .. " + " .. b, x + 104, y + 26, 24, nvgRGBA(255, 244, 214, 255), "l")
+            G.textBox(r.desc, x + 104, y + 46, cw - 126, 20, nvgRGBA(205, 215, 240, 255), "lt")
+        end
     end
-    local backY = min(y0 + #HELP_ORDER * rowH + 10, H - G.safeBottom - 92)
-    if G.button("返回", cx - 130, backY, 260, 74, { ghost = true, color = { 170, 190, 240 } }) then
+    local navY = min(y0 + HELP_PER_PAGE * rowH + 14, H - G.safeBottom - 96)
+    G.text("第 " .. helpPage_ .. " / " .. totalPages .. " 页", cx, navY - 14, 20, nvgRGBA(185, 200, 230, 210))
+    if G.button("上一页", x, navY + 6, 160, 72, { ghost = true, size = 24, disabled = helpPage_ <= 1, color = { 190, 210, 245 } }) then
+        Sfx.Play("click")
+        helpPage_ = helpPage_ - 1
+    end
+    if G.button("返回", cx - 100, navY + 6, 200, 72, { ghost = true, size = 26, color = { 170, 190, 240 } }) then
         Sfx.Play("back")
         SetScreen("menu")
+    end
+    if G.button("下一页", x + cw - 160, navY + 6, 160, 72, { ghost = true, size = 24, disabled = helpPage_ >= totalPages, color = { 190, 210, 245 } }) then
+        Sfx.Play("click")
+        helpPage_ = helpPage_ + 1
     end
 end
 
@@ -671,18 +726,31 @@ local function DrawRank()
     local top = G.safeTop
     GameDraw.Background(cx, H * 0.5)
     G.dim(140)
-    G.text("排行榜", cx, 118 + top, 52, nvgRGBA(255, 236, 190, 255))
+    G.text("段位与排行", cx, 104 + top, 52, nvgRGBA(255, 236, 190, 255))
     local cw = min(W - 60, 620)
     local x = cx - cw / 2
+    -- 我的守夜段位
+    local tier, nxt, prog = Goals.RankInfo()
+    local pts = Save.data.rankPts or 0
+    local cy0 = 150 + top
+    G.rrect(x, cy0, cw, 84, 20, nvgRGBA(16, 22, 46, 225), G.col(tier.color, 170), 2)
+    G.glow(x + 50, cy0 + 42, 42, tier.color, 110)
+    G.text(tier.name, x + 50, cy0 + 42, 30, G.col(tier.color, 255))
+    G.text("守夜段位 · " .. pts .. " 分", x + 100, cy0 + 26, 22, nvgRGBA(235, 240, 255, 255), "l")
+    local barW = cw - 124
+    G.rrect(x + 100, cy0 + 50, barW, 10, 5, nvgRGBA(255, 255, 255, 30))
+    G.rrect(x + 100, cy0 + 50, max(10, barW * prog), 10, 5, G.col(tier.color, 230))
+    G.text(nxt and ("距「" .. nxt.name .. "」还差 " .. (nxt.pts - pts) .. " 分") or "已达最高段位", x + cw - 20, cy0 + 26, 18, nvgRGBA(185, 200, 230, 220), "r", false)
+    G.text("评级得分 S30 · A20 · B10 · C3，每日 ×1.5，墨斗每关 3 分", cx, cy0 + 72, 16, nvgRGBA(170, 185, 220, 210), "c", false)
     local tw = (cw - 32) / 3
     for i, t in ipairs(RANK_TABS) do
         local sel = rank_.tab == i
-        if G.button(t.name, x + (i - 1) * (tw + 16), 170 + top, tw, 62, { ghost = not sel, size = 26, color = sel and { 255, 200, 110 } or { 170, 190, 240 } }) and not sel then
+        if G.button(t.name, x + (i - 1) * (tw + 16), 250 + top, tw, 62, { ghost = not sel, size = 26, color = sel and { 255, 200, 110 } or { 170, 190, 240 } }) and not sel then
             Sfx.Play("click")
             LoadRank(i)
         end
     end
-    local y0 = 256 + top
+    local y0 = 336 + top
     local availH = H - G.safeBottom - 148 - y0
     local rowH = min(48, floor(availH / 15))
     G.rrect(x, y0 - 8, cw, 15 * rowH + 16, 20, nvgRGBA(16, 22, 46, 225), nvgRGBA(255, 214, 130, 80), 1.5)
@@ -732,6 +800,11 @@ local function HandleGameAction(action)
         Game.Start(lastMode_, lastOpts_)
     elseif action == "menu" then
         SetScreen("menu")
+    elseif action == "speed" then
+        Save.data.speed = Game.CycleSpeed()
+        Save.Flush()
+    elseif action == "ai" then
+        Game.SetAI(not Game.AIOn())
     elseif action == "revive" then
         Game.Revive()
     elseif action == "giveup" then

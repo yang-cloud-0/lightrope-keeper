@@ -161,6 +161,9 @@ local function finish()
         F.newBest = true
     end
     if cleared > (d.bestWave.fight or 0) then d.bestWave.fight = cleared end
+    -- 守夜段位：墨斗每胜一关 +3 段位分
+    F.rankGain = cleared * 3
+    d.rankPts = (d.rankPts or 0) + F.rankGain
     F.newGoals, F.goalReward = Goals.Check()
     Save.Flush()
     Save.SubmitScore("lr_fight_best", F.score)
@@ -236,7 +239,7 @@ local function hurtFoe(dmg, opts)
         F.darts = {}
         F.score = F.score + 100 * F.stage
         shake(16)
-        Sfx.Play("seal_big" == nil and "pop" or "sealBig", 0.9)
+        Sfx.Play("sealBig", 0.9)
         addText(G.W / 2, groundY() - 300, "胜", { 255, 220, 120 }, 96, 1.4)
     end
 end
@@ -1069,7 +1072,7 @@ local function drawOver()
     end
     row("弹反", tostring(F.parries), py + 156)
     row("见切", tostring(F.dodges), py + 198)
-    row("获得萤晶", "+" .. F.crystals, py + 240)
+    row("获得萤晶", "+" .. F.crystals .. " · 段位 +" .. (F.rankGain or 0), py + 240)
     if F.newGoals and #F.newGoals > 0 then
         G.text("手记达成「" .. F.newGoals[1].name .. "」 +" .. F.goalReward .. " 萤晶", W / 2, py + 312, 23, nvgRGBA(255, 226, 140, 240))
     else

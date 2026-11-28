@@ -12,7 +12,8 @@ local function ownedCount(d)
 end
 
 local function bestScore(d)
-    return math.max(d.best.campaign or 0, d.best.endless or 0, d.best.daily or 0, d.best.walk or 0)
+    -- 单局最高分取守夜、长夜、每日、行灯、破阵五种画圈模式中的最大值（墨斗计分方式不同，不计入）
+    return math.max(d.best.campaign or 0, d.best.endless or 0, d.best.daily or 0, d.best.walk or 0, d.best.beacon or 0)
 end
 
 -- prog(d) 返回 当前值, 目标值
@@ -35,6 +36,9 @@ Goals.LIST = {
     { id = "fight3",    name = "初入江湖",   desc = "墨斗连胜 3 关",          reward = 20,  prog = function(d) return d.bestWave.fight or 0, 3 end },
     { id = "fight8",    name = "问鼎宗师",   desc = "墨斗击败墨衣宗师",       reward = 100, prog = function(d) return d.bestWave.fight or 0, 8 end },
     { id = "lanterns",  name = "灯笼收藏家", desc = "集齐 5 盏灯笼",          reward = 60,  prog = function(d) return ownedCount(d), 5 end },
+    { id = "resonance", name = "共鸣者",     desc = "单局激活 2 种祝福共鸣",  reward = 30,  prog = function(d) return d.stats.bestRes or 0, 2 end },
+    { id = "elite20",   name = "猎精",       desc = "累计击破 20 只精英暗影", reward = 30,  prog = function(d) return d.stats.elites or 0, 20 end },
+    { id = "twins10",   name = "同生共灭",   desc = "累计一圈同封 10 对双生影", reward = 30, prog = function(d) return d.stats.twinPairs or 0, 10 end },
 }
 
 --- 检查并发放新达成的手记奖励，返回新达成的条目列表与奖励总和
@@ -54,6 +58,21 @@ function Goals.Check()
         end
     end
     return fresh, total
+end
+
+--- 守夜段位：返回当前段位、下一段位（已满则为 nil）与到下一段位的进度 0..1
+function Goals.RankInfo(pts)
+    local Data = require "Data"
+    pts = pts or Save.data.rankPts or 0
+    local tiers = Data.RANK_TIERS
+    local idx = 1
+    for i, t in ipairs(tiers) do
+        if pts >= t.pts then idx = i end
+    end
+    local cur, nxt = tiers[idx], tiers[idx + 1]
+    local prog = 1
+    if nxt then prog = (pts - cur.pts) / (nxt.pts - cur.pts) end
+    return cur, nxt, prog, idx
 end
 
 function Goals.DoneCount()

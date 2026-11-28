@@ -5,6 +5,7 @@ local Game = require "Game"
 local Save = require "Save"
 local Sfx = require "Sfx"
 local Theme = require "Theme"
+local Goals = require "Goals"
 
 local D = {}
 local nvgRGBA = G.tc
@@ -14,65 +15,9 @@ local sin, cos, pi, floor, max, min, sqrt = math.sin, math.cos, math.pi, math.fl
 -- ---------------------------------------------------------------------------
 -- 背景（菜单与对局共用）
 -- ---------------------------------------------------------------------------
-local stars_ = nil
-local flies_ = nil
-
-local function initBg()
-    stars_ = {}
-    for i = 1, 70 do
-        stars_[i] = { x = math.random(), y = math.random(), r = 0.6 + math.random() * 1.6, ph = math.random() * 6.28, sp = 0.5 + math.random() * 1.5 }
-    end
-    flies_ = {}
-    for i = 1, 14 do
-        flies_[i] = { x = math.random(), y = math.random(), ph = math.random() * 6.28, sp = 0.2 + math.random() * 0.4, r = 2 + math.random() * 2 }
-    end
-end
-
 function D.Background(cx, cy)
+    -- 菜单与对局共用的全屏动态背景，由当前心情主题绘制
     Theme.Background(cx, cy)
-    do return end
-    local vg = G.vg
-    local W, H = G.W, G.H
-    if not stars_ then initBg() end
-    nvgBeginPath(vg)
-    nvgRect(vg, 0, 0, W, H)
-    nvgFillPaint(vg, nvgLinearGradient(vg, 0, 0, 0, H, nvgRGBA(9, 12, 34, 255), nvgRGBA(16, 30, 48, 255)))
-    nvgFill(vg)
-    -- 远处的月晕
-    G.glow(W * 0.84, H * 0.19, 260, { 120, 140, 220 }, 46)
-    G.circle(W * 0.84, H * 0.19, 34, nvgRGBA(226, 232, 255, 230))
-    G.circle(W * 0.84 + 12, H * 0.19 - 8, 30, nvgRGBA(13, 17, 42, 255))
-    for _, s in ipairs(stars_) do
-        local a = 90 + 110 * sin(G.t * s.sp + s.ph)
-        G.circle(s.x * W, s.y * H, s.r, nvgRGBA(210, 225, 255, floor(max(20, a))))
-    end
-    -- 灯笼照亮的地面
-    G.glow(cx, cy, min(W, H) * 0.75, { 255, 190, 110 }, 34)
-    for i = 1, 3 do
-        local r = 120 + i * 95 + sin(G.t * 0.6 + i) * 4
-        G.ring(cx, cy, r, nvgRGBA(255, 215, 150, 20 - i * 4), 1.5)
-    end
-    -- 环境萤火
-    for _, f in ipairs(flies_) do
-        local x = (f.x + sin(G.t * f.sp + f.ph) * 0.05) * W
-        local y = (f.y + cos(G.t * f.sp * 0.8 + f.ph) * 0.04) * H
-        local a = 0.5 + 0.5 * sin(G.t * 2 * f.sp + f.ph * 2)
-        G.glow(x, y, f.r * 6, { 200, 255, 140 }, 60 * a)
-        G.circle(x, y, f.r * 0.6, nvgRGBA(230, 255, 180, floor(200 * a)))
-    end
-    -- 地平线草影
-    nvgBeginPath(vg)
-    nvgMoveTo(vg, 0, H)
-    local n = 24
-    for i = 0, n do
-        local x = W * i / n
-        local y = H - 26 - 14 * sin(i * 1.7) - 8 * sin(i * 0.6 + 1)
-        nvgLineTo(vg, x, y)
-    end
-    nvgLineTo(vg, W, H)
-    nvgClosePath(vg)
-    nvgFillColor(vg, nvgRGBA(6, 10, 22, 255))
-    nvgFill(vg)
 end
 
 -- ---------------------------------------------------------------------------
@@ -208,7 +153,11 @@ function D.Enemy(e)
             eyes(r * 0.7, c, a255, 0.4, 0.2)
         end
     elseif etype == "boss" then
-        local pulse = 1 + 0.04 * sin(e.t * 3)
+        local pulse = 1 + 0.04 * sin(e.t * (e.enraged and 7 or 3))
+        if e.enraged then
+            -- 暴怒：周身泛起赤色光晕
+            G.glow(0, 0, r * 1.9, { 255, 60, 90 }, (90 + 50 * sin(e.t * 7)) * alpha)
+        end
         if e.charging > 0 then
             -- 冲撞预警：指向灯笼的线
             local S = Game.S
@@ -304,6 +253,29 @@ function D.Enemy(e)
                 end
             end
         end
+    end
+    -- 新暗影的辨识标记与精英金边（仍在暗影的局部坐标系中）
+    if etype == "healer" then
+        local cc = G.rgba(150, 255, 190, a255)
+        G.rrect(-3, -r - 22, 6, 18, 2, cc)
+        G.rrect(-9, -r - 16, 18, 6, 2, cc)
+        if e.healT and e.healT < 0.5 then
+            local k = 1 - e.healT / 0.5
+            G.ring(0, 0, r + 6 + 40 * k, G.rgba(120, 255, 170, 200 * (1 - k) * alpha), 3)
+        end
+    elseif etype == "leech" then
+        G.ring(0, r * 0.3, r * 0.34, G.col(c, a255), 3)
+        if (e.eaten or 0) > 0 then G.text(tostring(e.eaten), 0, -r - 14, 18, G.col(c, a255), "c", false) end
+    elseif etype == "twin" then
+        G.circle(0, -r - 8, 4, G.col(c, a255))
+    elseif etype == "blink" and e.blinkWarn then
+        local k = 0.5 + 0.5 * sin(G.t * 30)
+        G.glow(0, 0, r * 2.2, { 205, 160, 255 }, 160 * k * alpha)
+        G.ring(0, 0, r + 8, G.rgba(220, 180, 255, 230 * alpha), 3)
+    end
+    if e.elite then
+        G.ring(0, 0, r + 9, G.rgba(255, 214, 110, 235 * alpha), 3)
+        G.ring(0, 0, r + 15, G.rgba(255, 214, 110, 110 * alpha), 1.5)
     end
     nvgRestore(vg)
 
@@ -522,7 +494,13 @@ local function drawHud(S)
     local need = Game.XpNeed()
     local bx, by, bw = 24, top + 92, W - 48
     G.rrect(bx, by, bw, 10, 5, nvgRGBA(255, 255, 255, 30))
-    G.rrect(bx, by, max(10, bw * min(1, S.xp / need)), 10, 5, nvgRGBA(200, 255, 140, 230))
+    -- 经验条：渐变填充 + 前端光点
+    local xw = max(10, bw * min(1, S.xp / need))
+    nvgBeginPath(G.vg)
+    nvgRoundedRect(G.vg, bx, by, xw, 10, 5)
+    nvgFillPaint(G.vg, nvgLinearGradient(G.vg, bx, by, bx + xw, by, nvgRGBA(110, 210, 160, 230), nvgRGBA(220, 255, 150, 250)))
+    nvgFill(G.vg)
+    G.glow(bx + xw, by + 5, 16, { 220, 255, 150 }, 150 + 60 * sin(G.t * 5))
     if S.pending > 0 then
         G.text("祝福就绪！松手领取", bx, by + 26, 21, G.rgba(255, 236, 150, 200 + 55 * sin(G.t * 10)), "l")
     else
@@ -553,22 +531,58 @@ local function drawHud(S)
             n = n + 1
         end
     end
+    -- 已激活的祝福共鸣
+    local rnames = {}
+    for _, r in ipairs(Data.RESONANCES) do
+        if S.res and S.res[r.id] then rnames[#rnames + 1] = r.name end
+    end
+    -- 底部祝福图标与共鸣文字区域的上沿，提示条要放在它上方
+    local rows = max(1, floor((n - 1) / 12) + 1)
+    local hudTop = H - G.safeBottom
+    if n > 0 then hudTop = H - 52 - G.safeBottom - (rows - 1) * 54 - 21 end
+    if #rnames > 0 then
+        local ry = H - 52 - G.safeBottom - (rows - 1) * 54 - 44
+        G.text("共鸣 " .. table.concat(rnames, " · "), 16, ry, 19, nvgRGBA(255, 226, 150, 235), "l")
+        hudTop = ry - 12
+    end
     -- 提示
     if S.hint then
         local a = min(1, S.hintT) * 255
-        local y = H - 150 - G.safeBottom
         nvgFontFace(G.vg, "sans")
         nvgFontSize(G.vg, 25)
         local tw = nvgTextBounds(G.vg, 0, 0, S.hint)
-        local w = min(W - 30, tw + 48)
-        G.rrect(W / 2 - w / 2, y - 26, w, 52, 26, nvgRGBA(10, 14, 30, floor(190 * a / 255)), nvgRGBA(255, 214, 130, floor(120 * a / 255)), 1.5)
-        G.text(S.hint, W / 2, y, tw + 48 > W - 30 and 21 or 25, G.rgba(255, 240, 210, a))
+        local half = (tw + 48 <= W - 30) and 26 or 44
+        local y = min(H - 150 - G.safeBottom, hudTop - 10 - half)
+        local fill, edge = nvgRGBA(10, 14, 30, floor(190 * a / 255)), nvgRGBA(255, 214, 130, floor(120 * a / 255))
+        if tw + 48 <= W - 30 then
+            G.rrect(W / 2 - (tw + 48) / 2, y - 26, tw + 48, 52, 26, fill, edge, 1.5)
+            G.text(S.hint, W / 2, y, 25, G.rgba(255, 240, 210, a))
+        else
+            -- 长提示（如每日词条说明）自动换成两行显示，避免超出屏幕
+            local w = W - 30
+            G.rrect(W / 2 - w / 2, y - 44, w, 88, 26, fill, edge, 1.5)
+            G.textBox(S.hint, W / 2 - w / 2 + 24, y - 29, w - 48, 21, G.rgba(255, 240, 210, a), "ct")
+        end
     end
     -- 波次横幅
     if S.banner then
         local t = S.banner.t
         local a = min(1, t * 3) * min(1, (2.4 - t) * 2)
-        G.text(S.banner.str, W / 2, H * 0.27 - (1 - min(1, t * 3)) * 20, 54, G.rgba(255, 236, 190, 255 * a))
+        local y = H * 0.27 - (1 - min(1, t * 3)) * 20
+        G.text(S.banner.str, W / 2, y, 54, G.rgba(255, 236, 190, 255 * a))
+        -- 两侧展开的装饰线
+        nvgFontFace(G.vg, "sans")
+        nvgFontSize(G.vg, 54)
+        local tw = nvgTextBounds(G.vg, 0, 0, S.banner.str)
+        local lw = 80 * min(1, t * 2)
+        local lc = G.rgba(255, 214, 130, 200 * a)
+        G.line(W / 2 - tw / 2 - 24 - lw, y, W / 2 - tw / 2 - 24, y, lc, 2)
+        G.line(W / 2 + tw / 2 + 24, y, W / 2 + tw / 2 + 24 + lw, y, lc, 2)
+        G.circle(W / 2 - tw / 2 - 24 - lw, y, 3, lc)
+        G.circle(W / 2 + tw / 2 + 24 + lw, y, 3, lc)
+        if S.banner.sub then
+            G.text(S.banner.sub, W / 2, y + 52, 24, G.rgba(255, 190, 150, 255 * a))
+        end
     end
     -- 首领血条
     if S.boss and not S.boss.dead then
@@ -577,7 +591,7 @@ local function drawHud(S)
         local x, y = 80, top + 150
         G.rrect(x, y, w, 14, 7, nvgRGBA(0, 0, 0, 170), nvgRGBA(255, 80, 140, 200), 1.5)
         G.rrect(x, y, max(8, w * b.hp / b.maxHp), 14, 7, nvgRGBA(255, 80, 140, 255))
-        G.text("夜魇", W / 2, y - 16, 22, nvgRGBA(255, 150, 190, 255))
+        G.text(b.enraged and "夜魇 · 狂" or "夜魇", W / 2, y - 16, 22, nvgRGBA(255, 150, 190, 255))
     end
 end
 
@@ -626,7 +640,13 @@ local function drawLevelUp(S)
         G.text(u.name, x + 130, y + 38 + oy, 32, nvgRGBA(255, 248, 230, 255), "l")
         local lvStr = cur == 0 and "新" or ("Lv." .. cur .. " → " .. (cur + 1))
         G.text(lvStr, x + cw - 24, y + 38 + oy, 22, G.col(u.color, 255), "r")
-        G.textBox(u.desc[cur + 1], x + 130, y + 64 + oy, cw - 154, 23, nvgRGBA(205, 215, 240, 255), "lt")
+        local rz = Game.WouldResonate(u)
+        if rz then
+            -- 选它会激活祝福共鸣：在说明后追加提示
+            G.textBox(u.desc[cur + 1] .. "  → 激活共鸣「" .. rz.name .. "」", x + 130, y + 64 + oy, cw - 154, 23, G.col(rz.color, 255), "lt")
+        else
+            G.textBox(u.desc[cur + 1], x + 130, y + 64 + oy, cw - 154, 23, nvgRGBA(205, 215, 240, 255), "lt")
+        end
         if S.choiceT > 0.25 and not G.uiBlocked and p.released and hover and G.inRect(p.px, p.py, x, y, cw, ch) and p.pressTime >= G.minPressTime then
             G.uiBlocked = true
             Game.PickUpgrade(u)
@@ -662,6 +682,16 @@ local function drawResult(S)
     local px, py = W / 2 - pw / 2, cy - 220
     G.rrect(px, py, pw, 330, 24, nvgRGBA(16, 22, 46, 235), nvgRGBA(255, 214, 130, 120), 2)
     G.text(tostring(S.score), W / 2, py + 58, 68, nvgRGBA(255, 244, 214, 255))
+    if S.grade then
+        -- 本局评级徽章
+        local gc = ({ S = { 255, 214, 110 }, A = { 200, 255, 160 }, B = { 160, 200, 255 }, C = { 190, 190, 210 } })[S.grade]
+        local gx, gy = px + pw - 54, py + 54
+        G.glow(gx, gy, 52, gc, 90)
+        G.circle(gx, gy, 32, nvgRGBA(14, 20, 40, 240))
+        G.ring(gx, gy, 32, G.col(gc, 255), 3)
+        G.text(S.grade, gx, gy, 40, G.col(gc, 255), "c", false)
+        G.text(S.aiUsed and "AI 代守" or ("段位 +" .. (S.rankGain or 0)), gx, gy + 48, 17, nvgRGBA(190, 205, 240, 230), "c", false)
+    end
     if S.newBest then
         G.text("新纪录！", W / 2, py + 108, 24, nvgRGBA(255, 200, 110, 200 + 55 * sin(G.t * 6)))
     else
@@ -680,7 +710,17 @@ local function drawResult(S)
             break
         end
     end
-    if S.newGoals and #S.newGoals > 0 then
+    -- 优先提示段位晋升，其次是 AI 代守的收益说明
+    local special = nil
+    if S.aiUsed then special = "AI 代守：萤晶只得四成，不计入纪录、段位与排行榜" end
+    if S.rankGain and S.rankGain > 0 and S.rankBefore then
+        local before = Goals.RankInfo(S.rankBefore)
+        local now = Goals.RankInfo(Save.data.rankPts)
+        if now.name ~= before.name then special = "段位晋升「" .. now.name .. "」！" end
+    end
+    if special then
+        G.textBox(special, W / 2 - pw / 2, py + 350, pw, 23, G.rgba(255, 226, 140, 215 + 40 * sin(G.t * 5)), "ct")
+    elseif S.newGoals and #S.newGoals > 0 then
         local names = {}
         for i, g in ipairs(S.newGoals) do
             if i <= 3 then names[#names + 1] = "「" .. g.name .. "」" end
@@ -734,6 +774,19 @@ local function drawPaused(S)
     if G.button("返回主菜单", x, y + 208, bw, 84, { ghost = true, color = { 170, 190, 240 } }) then action = "menu" end
     if G.button("音效：" .. (Save.data.sound and "开" or "关"), x, y + 332, bw / 2 - 10, 70, { ghost = true, size = 24, color = { 200, 255, 160 } }) then action = "sound" end
     if G.button("音乐：" .. (Save.data.music and "开" or "关"), x + bw / 2 + 10, y + 332, bw / 2 - 10, 70, { ghost = true, size = 24, color = { 200, 255, 160 } }) then action = "music" end
+    -- 祝福共鸣一览：两项都到 Lv.2 自动激活
+    local ly = y + 436
+    G.text("祝福共鸣（两项都到 Lv.2 自动激活）", W / 2, ly, 20, nvgRGBA(190, 205, 240, 230))
+    local cw = min(W - 60, 640)
+    local cx0 = W / 2 - cw / 2
+    for i, r in ipairs(Data.RESONANCES) do
+        local col, row = (i - 1) % 2, floor((i - 1) / 2)
+        local on = S.res and S.res[r.id]
+        local a = Data.UPGRADE_BY_ID[r.need[1]].name
+        local b = Data.UPGRADE_BY_ID[r.need[2]].name
+        local str = (on and "✓ " or "· ") .. r.name .. " = " .. a .. " + " .. b
+        G.text(str, cx0 + col * cw / 2 + 20, ly + 40 + row * 34, 20, on and G.col(r.color, 255) or nvgRGBA(150, 165, 200, 210), "l", false)
+    end
     return action
 end
 
@@ -752,6 +805,13 @@ function D.Draw()
     D.Background(S.cx, S.cy)
     drawFx(S)
     drawMotes(S)
+    -- 双生影之间的牵连线
+    for _, e in ipairs(S.enemies) do
+        local m = e.mate
+        if m and not e.dead and not m.dead and e.x <= m.x then
+            G.line(e.x, e.y, m.x, m.y, G.rgba(255, 200, 120, 90 + 50 * sin(G.t * 5)), 2)
+        end
+    end
     for _, e in ipairs(S.enemies) do
         if not e.dead then D.Enemy(e) end
     end
@@ -775,12 +835,35 @@ function D.Draw()
     end
     nvgRestore(vg)
 
+    -- 灯火只剩 1 点：屏幕四周泛起红色脉动，提醒优先封印贴近灯笼的暗影
+    if S.state == "run" and L.hp == 1 and L.maxHp > 1 then
+        local a = 70 + 50 * sin(G.t * 6)
+        G.raw = true
+        nvgBeginPath(vg)
+        nvgRect(vg, 0, 0, W, G.H)
+        nvgFillPaint(vg, nvgBoxGradient(vg, 70, 70, W - 140, G.H - 140, 90, 180, G.rgba(255, 60, 50, 0), G.rgba(255, 60, 50, a)))
+        nvgFill(vg)
+        G.raw = false
+    end
+
     drawHud(S)
 
     local action = nil
     if S.state == "run" then
         if G.button("II", W - 84, 22 + G.safeTop, 60, 60, { ghost = true, size = 26, color = { 200, 212, 245 }, radius = 18 }) then
             action = "pause"
+        end
+        -- 倍速与 AI 代守开关
+        local sp = Game.speed
+        if G.button("×" .. (sp == 1.5 and "1.5" or tostring(floor(sp))), W - 154, 22 + G.safeTop, 60, 60, { ghost = sp == 1, size = sp == 1.5 and 19 or 24, color = { 255, 214, 130 }, radius = 18 }) then
+            action = "speed"
+        end
+        local aiOn = Game.AIOn()
+        if G.button("AI", W - 224, 22 + G.safeTop, 60, 60, { ghost = not aiOn, size = 22, color = { 170, 255, 200 }, radius = 18 }) then
+            action = "ai"
+        end
+        if aiOn then
+            G.text("AI 代守中 · 萤晶四成", W - 24, 144 + G.safeTop + ((S.modList and #S.modList > 0) and 24 or 0), 19, G.rgba(170, 255, 200, 190 + 60 * sin(G.t * 4)), "r")
         end
     elseif S.state == "levelup" then
         drawLevelUp(S)

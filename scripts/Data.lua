@@ -2,7 +2,7 @@
 local Data = {}
 
 Data.TITLE = "光绳守夜人"
-Data.VERSION = "0.3.0"
+Data.VERSION = "0.3.1"
 
 -- 暗影（敌人）定义。speed 单位：设计像素/秒
 Data.ENEMIES = {
@@ -15,6 +15,10 @@ Data.ENEMIES = {
     shell    = { name = "甲影", r = 28, hp = 3,   speed = 34, dmg = 2, motes = 3, score = 45, color = { 150, 200, 255 } },
     bomber   = { name = "爆影", r = 24, hp = 2,   speed = 40, dmg = 2, motes = 2, score = 30, color = { 255, 170, 80 } },
     phantom  = { name = "隐影", r = 22, hp = 2,   speed = 52, dmg = 1, motes = 2, score = 35, color = { 170, 255, 170 } },
+    healer   = { name = "愈影", r = 24, hp = 2,   speed = 38, dmg = 1, motes = 2, score = 35, color = { 120, 255, 170 } },
+    leech    = { name = "噬萤影", r = 21, hp = 2, speed = 58, dmg = 1, motes = 1, score = 30, color = { 215, 255, 110 } },
+    twin     = { name = "双生影", r = 20, hp = 2, speed = 50, dmg = 1, motes = 2, score = 30, color = { 255, 200, 120 } },
+    blink    = { name = "闪影", r = 20, hp = 1,   speed = 44, dmg = 1, motes = 2, score = 30, color = { 205, 160, 255 } },
     boss     = { name = "夜魇", r = 70, hp = 60,  speed = 13, dmg = 5, motes = 20, score = 800, color = { 255, 80, 140 } },
 }
 
@@ -24,11 +28,16 @@ Data.ENEMY_TIPS = {
     dart = "速度很快，蛇形前进。",
     brute = "皮糙肉厚，需要小圈或多次封印。",
     splitter = "被击破后分裂成两只碎影。",
+    mini = "裂影分裂出的小暗影，跑得快但一碰就碎。",
     cutter = "会冲向光绳并把它剪断！先下手为强。",
     shell = "外壳只有足够小的圈（聚光）才能击穿。",
     bomber = "被击破时爆炸，会波及周围暗影。",
     phantom = "时隐时现，隐身时无法被封印。",
-    boss = "夜的尽头。会召唤暗影并冲撞。",
+    healer = "每 3 秒为身边暗影回复 1 点生命，优先封印。",
+    leech = "吞掉地上的萤火会变大变快，击破后吐出吞下的萤火。",
+    twin = "成对出现，只封住一只的话另一只会在 2.5 秒后把它复活，一圈封两只。",
+    blink = "每隔几秒向灯笼闪现一段，闪现前身上会亮起紫色预兆。",
+    boss = "夜的尽头。会召唤暗影并冲撞，血量过半后暴怒。",
 }
 
 -- 祝福（局内升级），每项最多 3 级
@@ -56,6 +65,18 @@ Data.UPGRADE_BY_ID = {}
 for _, u in ipairs(Data.UPGRADES) do Data.UPGRADE_BY_ID[u.id] = u end
 Data.UPGRADE_MAX = 3
 
+-- 祝福共鸣：两项相关祝福都升到 2 级时自动激活的组合效果（本局有效）
+Data.RESONANCE_LEVEL = 2
+Data.RESONANCES = {
+    { id = "moon",  name = "满月", need = { "focus", "round" }, color = { 255, 240, 170 }, desc = "圆满封印伤害再 +20%，且能击穿甲影外壳" },
+    { id = "storm", name = "冰雷", need = { "chain", "frost" }, color = { 170, 220, 255 }, desc = "雷链放电使目标减速 2 秒，对已减速目标伤害 ×1.5" },
+    { id = "wild",  name = "燎原", need = { "burn", "nova" },  color = { 255, 150, 100 }, desc = "爆散击破处留下 1.5 秒余烬火场" },
+    { id = "volt",  name = "迅雷", need = { "swift", "chain" }, color = { 160, 230, 255 }, desc = "雷链额外弹射 1 次" },
+    { id = "arc",   name = "长虹", need = { "rope", "sear" },  color = { 255, 200, 140 }, desc = "灼绳伤害翻倍，触碰光绳的暗影被减速" },
+    { id = "bastion", name = "坚城", need = { "wick", "pulse" }, color = { 255, 220, 150 }, desc = "守护脉冲冷却 -30%，脉冲伤害提高到 2" },
+    { id = "tide",  name = "萤潮", need = { "magnet", "greed" }, color = { 200, 255, 140 }, desc = "每拾取 25 只萤火，灯笼释放一次萤潮震波" },
+}
+
 -- 灯笼（局外解锁，开局特性）
 Data.LANTERNS = {
     { id = "plain",  name = "素纸灯", cost = 0,   color = { 255, 200, 110 }, desc = "没有特别之处，胜在顺手。" },
@@ -66,6 +87,21 @@ Data.LANTERNS = {
 }
 Data.LANTERN_BY_ID = {}
 for _, l in ipairs(Data.LANTERNS) do Data.LANTERN_BY_ID[l.id] = l end
+
+-- 对局倍速档位与 AI 代守收益系数
+Data.SPEEDS = { 1, 1.5, 2 }
+Data.AI_REWARD = 0.4
+
+-- 守夜段位：亲手完成的对局按评级获得段位分（每日一夜 ×1.5，AI 代守不计）
+Data.RANK_GAIN = { S = 30, A = 20, B = 10, C = 3 }
+Data.RANK_TIERS = {
+    { name = "青灯", pts = 0,   color = { 150, 200, 190 } },
+    { name = "白烛", pts = 60,  color = { 235, 235, 245 } },
+    { name = "银盏", pts = 160, color = { 190, 210, 240 } },
+    { name = "金灯", pts = 320, color = { 255, 214, 110 } },
+    { name = "琉璃", pts = 560, color = { 220, 180, 255 } },
+    { name = "长明", pts = 900, color = { 255, 150, 110 } },
+}
 
 -- 每日一夜的词条
 Data.MODIFIERS = {
@@ -78,19 +114,20 @@ Data.MODIFIERS = {
 }
 
 -- 守夜模式：12 波。每项 {type, count, gap(出生间隔秒), at(起始秒)}
+-- 双生影（twin）每 1 个计数生成一对
 Data.CAMPAIGN_WAVES = {
     { { "wisp", 5, 1.6, 0 } },
     { { "wisp", 6, 1.3, 0 }, { "dart", 3, 1.6, 4 } },
     { { "wisp", 6, 1.1, 0 }, { "brute", 2, 4.0, 2 }, { "dart", 3, 1.4, 7 } },
     { { "splitter", 4, 2.2, 0 }, { "wisp", 8, 1.0, 1 }, { "cutter", 1, 1, 8 } },
-    { { "dart", 8, 0.9, 0 }, { "cutter", 2, 5.0, 3 }, { "brute", 2, 4.0, 5 } },
-    { { "shell", 3, 3.5, 0 }, { "wisp", 10, 0.9, 1 }, { "splitter", 3, 2.5, 6 } },
-    { { "bomber", 4, 2.6, 0 }, { "wisp", 10, 0.8, 0 }, { "dart", 6, 1.0, 6 }, { "cutter", 2, 4.0, 5 } },
-    { { "phantom", 5, 2.2, 0 }, { "brute", 3, 3.5, 2 }, { "splitter", 4, 2.0, 6 }, { "wisp", 8, 0.8, 9 } },
-    { { "shell", 4, 3.0, 0 }, { "bomber", 4, 2.5, 2 }, { "dart", 10, 0.8, 4 }, { "cutter", 3, 3.5, 3 } },
-    { { "phantom", 6, 1.8, 0 }, { "splitter", 6, 1.8, 2 }, { "brute", 4, 3.0, 4 }, { "wisp", 12, 0.7, 8 } },
-    { { "shell", 5, 2.6, 0 }, { "bomber", 6, 2.0, 1 }, { "cutter", 4, 3.0, 3 }, { "phantom", 5, 2.0, 8 }, { "dart", 12, 0.7, 10 } },
-    { { "boss", 1, 1, 1.5 }, { "wisp", 8, 2.0, 4 }, { "dart", 6, 3.0, 10 }, { "splitter", 4, 5.0, 16 }, { "cutter", 3, 8.0, 12 } },
+    { { "dart", 8, 0.9, 0 }, { "cutter", 2, 5.0, 3 }, { "brute", 2, 4.0, 5 }, { "blink", 2, 3.0, 6 } },
+    { { "shell", 3, 3.5, 0 }, { "wisp", 10, 0.9, 1 }, { "splitter", 3, 2.5, 6 }, { "healer", 1, 5.0, 4 } },
+    { { "bomber", 4, 2.6, 0 }, { "wisp", 10, 0.8, 0 }, { "dart", 6, 1.0, 6 }, { "cutter", 2, 4.0, 5 }, { "leech", 2, 3.0, 3 } },
+    { { "phantom", 5, 2.2, 0 }, { "brute", 3, 3.5, 2 }, { "splitter", 4, 2.0, 6 }, { "wisp", 8, 0.8, 9 }, { "twin", 1, 5.0, 5 } },
+    { { "shell", 4, 3.0, 0 }, { "bomber", 4, 2.5, 2 }, { "dart", 10, 0.8, 4 }, { "cutter", 3, 3.5, 3 }, { "healer", 1, 4.0, 6 } },
+    { { "phantom", 6, 1.8, 0 }, { "splitter", 6, 1.8, 2 }, { "brute", 4, 3.0, 4 }, { "wisp", 12, 0.7, 8 }, { "blink", 3, 2.2, 3 }, { "twin", 1, 5.0, 10 } },
+    { { "shell", 5, 2.6, 0 }, { "bomber", 6, 2.0, 1 }, { "cutter", 4, 3.0, 3 }, { "phantom", 5, 2.0, 8 }, { "dart", 12, 0.7, 10 }, { "leech", 2, 3.0, 4 }, { "healer", 1, 5.0, 6 } },
+    { { "boss", 1, 1, 1.5 }, { "wisp", 8, 2.0, 4 }, { "dart", 6, 3.0, 10 }, { "splitter", 4, 5.0, 16 }, { "cutter", 3, 8.0, 12 }, { "healer", 1, 8.0, 14 } },
 }
 
 -- 无尽模式：按波次解锁的暗影与预算花费
@@ -103,7 +140,16 @@ Data.ENDLESS_POOL = {
     { type = "shell",    cost = 3.2, from = 6 },
     { type = "bomber",   cost = 2.4, from = 7 },
     { type = "phantom",  cost = 2.6, from = 8 },
+    { type = "blink",    cost = 2.2, from = 5 },
+    { type = "healer",   cost = 3.0, from = 6 },
+    { type = "leech",    cost = 2.2, from = 7 },
+    { type = "twin",     cost = 3.6, from = 9 },
 }
+
+-- 精英暗影：从该波次起，普通暗影有一定几率以精英形态出现（生命翻倍、体型更大、奖励翻倍）
+Data.ELITE_FROM = 6
+Data.ELITE_CHANCE = 0.1           -- 长夜、行灯、破阵、每日
+Data.ELITE_CHANCE_CAMPAIGN = 0.06 -- 守夜
 
 Data.TIPS = {
     "圈越小，伤害倍率越高。",
@@ -114,6 +160,10 @@ Data.TIPS = {
     "把爆影和一群暗影圈在一起，一石多鸟。",
     "松开手指光绳会消散，可以借此瞬移到别处。",
     "萤火不仅是经验，也会攒成萤晶用来解锁新灯笼。",
+    "两项相关祝福都升到 2 级会触发共鸣，例如聚光 + 圆满 = 满月。",
+    "夜魇血量过半会暴怒，召唤和冲撞都更频繁。",
+    "金边的精英暗影更耐打，但萤火和分数都翻倍。",
+    "双生影要一圈封住两只，否则会互相复活。",
 }
 
 return Data
