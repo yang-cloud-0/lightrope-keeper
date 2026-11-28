@@ -643,10 +643,12 @@ local function drawLevelUp(S)
         local rz = Game.WouldResonate(u)
         if rz then
             -- 选它会激活祝福共鸣：在说明后追加提示
-            G.textBox(u.desc[cur + 1] .. "  → 激活共鸣「" .. rz.name .. "」", x + 130, y + 64 + oy, cw - 154, 23, G.col(rz.color, 255), "lt")
-        else
-            G.textBox(u.desc[cur + 1], x + 130, y + 64 + oy, cw - 154, 23, nvgRGBA(205, 215, 240, 255), "lt")
+            -- 选它会激活祝福共鸣：在标题行中间放一枚共鸣徽记，说明文字保持原样，避免换行把括号拆开
+            local px = x + cw * 0.62
+            G.rrect(px - 78, y + 22 + oy, 156, 32, 16, G.col(rz.color, 45 + 25 * sin(G.t * 5)), G.col(rz.color, 230), 2)
+            G.text("激活共鸣·" .. rz.name, px, y + 38 + oy, 20, G.col(rz.color, 255))
         end
+        G.textBox(u.desc[cur + 1], x + 130, y + 64 + oy, cw - 154, 23, nvgRGBA(205, 215, 240, 255), "lt")
         if S.choiceT > 0.25 and not G.uiBlocked and p.released and hover and G.inRect(p.px, p.py, x, y, cw, ch) and p.pressTime >= G.minPressTime then
             G.uiBlocked = true
             Game.PickUpgrade(u)
@@ -855,7 +857,7 @@ function D.Draw()
         end
         -- 倍速与 AI 代守开关
         local sp = Game.speed
-        if G.button("×" .. (sp == 1.5 and "1.5" or tostring(floor(sp))), W - 154, 22 + G.safeTop, 60, 60, { ghost = sp == 1, size = sp == 1.5 and 19 or 24, color = { 255, 214, 130 }, radius = 18 }) then
+        if G.button("×" .. (sp == 1.5 and "1.5" or tostring(floor(sp))), W - 154, 22 + G.safeTop, 60, 60, { ghost = true, size = sp == 1.5 and 21 or 24, color = sp == 1 and { 200, 212, 245 } or { 255, 196, 90 }, radius = 18 }) then
             action = "speed"
         end
         local aiOn = Game.AIOn()

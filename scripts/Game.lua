@@ -72,8 +72,34 @@ end
 -- ---------------------------------------------------------------------------
 -- 特效
 -- ---------------------------------------------------------------------------
+-- 估算飘字宽度：中文按 1 个字号，ASCII 按 0.55 个字号
+local function textWidth(str, size)
+    local wide, narrow = 0, 0
+    for ch in str:gmatch("[\1-\127\194-\244][\128-\191]*") do
+        if #ch > 1 then wide = wide + 1 else narrow = narrow + 1 end
+    end
+    return (wide + narrow * 0.55) * size
+end
+
 local function addText(x, y, str, color, size, life)
     local list = S.texts
+    size = size or 26
+    -- 横向夹进屏幕，避免靠边的飘字被裁掉
+    local hw = textWidth(str, size * 1.1) * 0.5 + 12
+    if G.W > hw * 2 then x = G.clamp(x, hw, G.W - hw) end
+    y = G.clamp(y, 150 + (G.safeTop or 0), G.H - 60)
+    -- 与刚出现的飘字重叠时向上错开，最多错开 4 层
+    for _ = 1, 4 do
+        local hit = false
+        for _, o in ipairs(list) do
+            if o.t < 0.45 and abs(o.y - y) < (o.size + size) * 0.5 and abs(o.x - x) < hw + textWidth(o.str, o.size) * 0.5 then
+                hit = true
+                break
+            end
+        end
+        if not hit then break end
+        y = y - size - 4
+    end
     list[#list + 1] = { x = x, y = y, str = str, c = color or { 255, 255, 255 }, size = size or 26, t = 0, life = life or 0.9 }
 end
 
@@ -193,7 +219,11 @@ end
 --- solo = true 时双生影不再自动生成同伴（复活、测试用）
 function Game.SpawnEnemy(etype, x, y, solo)
     local def = Data.ENEMIES[etype]
-    if not x then x, y = spawnPos() end
+    if not x then
+        x, y = spawnPos()
+        -- 首领从下半圈进场，避免压住顶部的波次文字与首领血条
+        if etype == "boss" and y < G.H * 0.5 then y = G.H - y end
+    end
     local w = S.wave
     local hp = def.hp
     local speed = def.speed
@@ -1044,6 +1074,15 @@ local function updateEnemy(e, dt)
                 burst(e.x, e.y, { 255, 160, 110 }, 3, 120, 3)
                 if Game.Damage(e, 0.5, "sear") then return end
             end
+        end
+    end
+
+    -- 首领不进入顶部 HUD 区（被击退时也夹住）
+    if etype == "boss" then
+        local minY = 245 + (G.safeTop or 0)
+        if e.y < minY then
+            e.y = minY
+            if e.ky < 0 then e.ky = 0 end
         end
     end
 

@@ -733,24 +733,24 @@ local function DrawRank()
     local tier, nxt, prog = Goals.RankInfo()
     local pts = Save.data.rankPts or 0
     local cy0 = 150 + top
-    G.rrect(x, cy0, cw, 84, 20, nvgRGBA(16, 22, 46, 225), G.col(tier.color, 170), 2)
-    G.glow(x + 50, cy0 + 42, 42, tier.color, 110)
-    G.text(tier.name, x + 50, cy0 + 42, 30, G.col(tier.color, 255))
+    G.rrect(x, cy0, cw, 96, 20, nvgRGBA(16, 22, 46, 225), G.col(tier.color, 170), 2)
+    G.glow(x + 50, cy0 + 40, 42, tier.color, 110)
+    G.text(tier.name, x + 50, cy0 + 40, 30, G.col(tier.color, 255))
     G.text("守夜段位 · " .. pts .. " 分", x + 100, cy0 + 26, 22, nvgRGBA(235, 240, 255, 255), "l")
     local barW = cw - 124
     G.rrect(x + 100, cy0 + 50, barW, 10, 5, nvgRGBA(255, 255, 255, 30))
     G.rrect(x + 100, cy0 + 50, max(10, barW * prog), 10, 5, G.col(tier.color, 230))
     G.text(nxt and ("距「" .. nxt.name .. "」还差 " .. (nxt.pts - pts) .. " 分") or "已达最高段位", x + cw - 20, cy0 + 26, 18, nvgRGBA(185, 200, 230, 220), "r", false)
-    G.text("评级得分 S30 · A20 · B10 · C3，每日 ×1.5，墨斗每关 3 分", cx, cy0 + 72, 16, nvgRGBA(170, 185, 220, 210), "c", false)
+    G.text("评级得分 S30 · A20 · B10 · C3，每日 ×1.5，墨斗每关 3 分", x + cw / 2, cy0 + 76, 18, nvgRGBA(190, 202, 232, 235), "c", false)
     local tw = (cw - 32) / 3
     for i, t in ipairs(RANK_TABS) do
         local sel = rank_.tab == i
-        if G.button(t.name, x + (i - 1) * (tw + 16), 250 + top, tw, 62, { ghost = not sel, size = 26, color = sel and { 255, 200, 110 } or { 170, 190, 240 } }) and not sel then
+        if G.button(t.name, x + (i - 1) * (tw + 16), 262 + top, tw, 62, { ghost = not sel, size = 26, color = sel and { 255, 200, 110 } or { 170, 190, 240 } }) and not sel then
             Sfx.Play("click")
             LoadRank(i)
         end
     end
-    local y0 = 336 + top
+    local y0 = 348 + top
     local availH = H - G.safeBottom - 148 - y0
     local rowH = min(48, floor(availH / 15))
     G.rrect(x, y0 - 8, cw, 15 * rowH + 16, 20, nvgRGBA(16, 22, 46, 225), nvgRGBA(255, 214, 130, 80), 1.5)
